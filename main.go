@@ -1,0 +1,230 @@
+// Yingxia is a desktop media catalogue built with Tango's native canvas.
+package main
+
+import (
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"yingxia/internal/appui"
+	"yingxia/internal/store"
+
+	"github.com/tangoui/tango"
+	"github.com/tangoui/tango/service/paths"
+	"github.com/tangoui/tango/sys/dialog"
+	"github.com/tangoui/tango/sys/menu"
+	systemtheme "github.com/tangoui/tango/sys/theme"
+	"github.com/tangoui/tango/ui"
+	"github.com/tangoui/tango/uihost"
+)
+
+const applicationID = "com.example.yingxia"
+
+func main() {
+	dir, err := paths.Data(applicationID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	data, err := store.Open(filepath.Join(dir, "yingxia.json"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	view := appui.New(data)
+	quit := true
+	app := tango.New(tango.Options{Name: "影匣", ID: applicationID, QuitOnLastClose: &quit})
+	app.OnReady(func() {
+		prefs := view.State.Preferences
+		titleBar := tango.TitleBarDefault
+		if runtime.GOOS == "darwin" {
+			titleBar = tango.TitleBarHidden
+		}
+		runner, surface, err := uihost.Open(app, uihost.Options{
+			Surface: tango.SurfaceOptions{Title: "影匣", Width: 1360, Height: 860, MinWidth: 820, MinHeight: 620,
+				Resizable: true, Centered: true, AcceptFiles: true, Appearance: tango.Appearance{TitleBar: titleBar}},
+		}, view.Draw, ui.RunnerOptions{Theme: appui.TangoTheme(prefs.Theme == "light", prefs.Accent)})
+		if err != nil {
+			log.Fatal(err)
+		}
+		service := newCatalogue(view, runner.Post)
+		view.Actions.Pin = func() {
+			appearance := surface.Appearance()
+			appearance.AlwaysOnTop = !appearance.AlwaysOnTop
+			if err := surface.SetAppearance(appearance); err != nil {
+				view.Message(err.Error())
+			}
+		}
+		surface.OnClosed(service.close)
+		view.Actions.FullScreen = func(on bool) {
+			if on {
+				_ = surface.Fullscreen()
+			} else {
+				_ = surface.Restore()
+			}
+		}
+		view.Actions.Theme = func(light bool, accent string) {
+			app.Post(func() {
+				if view.State.Preferences.Theme == "system" {
+					if appearance, err := systemtheme.System(app); err == nil {
+						light = !appearance.Dark
+					}
+				}
+				runner.SetTheme(appui.TangoTheme(light, accent))
+			})
+		}
+		systemtheme.OnChange(app, func(theme systemtheme.Theme) {
+			if view.State.Preferences.Theme == "system" {
+				runner.SetTheme(appui.TangoTheme(!theme.Dark, view.State.Preferences.Accent))
+			}
+		})
+		view.Actions.Keys = func() {
+			app.Post(func() { installMenu(app, surface, runner, view) })
+		}
+		view.Actions.Choose = func(kind string) {
+			app.Post(func() { chooseFile(app, surface, runner, view, kind) })
+		}
+		view.Actions.Backup = func(importing bool) {
+			app.Post(func() { backup(app, surface, runner, view, importing) })
+		}
+		surface.OnFilesDropped(func(files []string, _, _ int) {
+			if len(files) > 0 {
+				openLocal(view, files[0])
+				runner.Invalidate()
+			}
+		})
+		view.Refresh()
+		view.Actions.Keys()
+		service.reload()
+	})
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func installMenu(app *tango.App, surface *tango.Surface, runner *ui.Runner, view *appui.App) {
+	keys := view.Bindings()
+	m := menu.New()
+	file := m.Submenu("文件")
+	file.Add("打开文件…", func() { view.Shortcut("open"); runner.Invalidate() }).Accelerator = keys["open"]
+	file.Add("搜索…", func() { view.Shortcut("search"); runner.Invalidate() }).Accelerator = keys["search"]
+	if runtime.GOOS == "darwin" {
+		if err := menu.SetAppMenu(app, m); err != nil {
+			log.Print(err)
+		}
+		return
+	}
+	if err := menu.SetSurfaceMenu(app, surface, m); err != nil {
+		log.Print(err)
+	}
+}
+
+func chooseFile(app *tango.App, surface *tango.Surface, runner *ui.Runner, view *appui.App, kind string) {
+	opts := dialog.FileOptions{Parent: surface, Title: "打开文件"}
+	switch kind {
+	case "config":
+		opts.Title = "选择片源配置"
+	case "folder":
+		opts.Title, opts.PickFolders = "打开文件夹", true
+	}
+	files, err := dialog.Open(app, opts)
+	if err != nil {
+		if !errors.Is(err, dialog.ErrCanceled) {
+			view.Message(err.Error())
+			runner.Invalidate()
+		}
+		return
+	}
+	if len(files) == 0 {
+		return
+	}
+	path := files[0]
+	switch kind {
+	case "config":
+		if view.Modal == "import" {
+			view.Address = path
+			view.Actions.Import(view.ImportKind, path, view.SourceName)
+		}
+	case "folder":
+		go func() {
+			files, err := os.ReadDir(path)
+			var movies []appui.Movie
+			for _, file := range files {
+				if file.IsDir() || !appui.VideoFile(file.Name()) {
+					continue
+				}
+				movies = append(movies, appui.LocalMovie(filepath.Join(path, file.Name()), file.Name()))
+			}
+			runner.Post(func() {
+				if err != nil {
+					view.Message(err.Error())
+					return
+				}
+				view.Navigate("local")
+				view.Local = movies
+				view.LocalFolder = path
+			})
+		}()
+	default:
+		openLocal(view, path)
+	}
+	runner.Invalidate()
+}
+
+func openLocal(view *appui.App, path string) {
+	if !appui.VideoFile(path) {
+		view.Message("请选择视频文件")
+		return
+	}
+	view.Navigate("local")
+	view.OpenLocal(path, filepath.Base(path))
+}
+
+func backup(app *tango.App, surface *tango.Surface, runner *ui.Runner, view *appui.App, importing bool) {
+	opts := dialog.FileOptions{Parent: surface, Title: "导出影匣备份", Filename: "影匣备份.json",
+		Filters: []dialog.FileFilter{{Name: "JSON", Patterns: []string{"*.json"}}}}
+	var path string
+	var err error
+	if importing {
+		opts.Title = "恢复影匣备份"
+		var files []string
+		files, err = dialog.Open(app, opts)
+		if err == nil && len(files) > 0 {
+			path = files[0]
+		}
+	} else {
+		path, err = dialog.Save(app, opts)
+	}
+	if err != nil || path == "" {
+		if err != nil && !errors.Is(err, dialog.ErrCanceled) {
+			view.Message(err.Error())
+			runner.Invalidate()
+		}
+		return
+	}
+	go func() {
+		if importing {
+			err = view.Store.ImportFile(path)
+		} else {
+			var data []byte
+			data, err = view.Store.Export()
+			if err == nil {
+				err = store.WriteFile(path, data)
+			}
+		}
+		runner.Post(func() {
+			if err != nil {
+				view.Message(err.Error())
+				return
+			}
+			if importing {
+				view.Refresh()
+				view.Actions.Keys()
+				view.Actions.Reload()
+				view.Message("已恢复备份")
+			} else {
+				view.Message("已导出备份")
+			}
+		})
+	}()
+}

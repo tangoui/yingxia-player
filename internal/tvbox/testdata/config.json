@@ -1,0 +1,8 @@
+{
+ "sites": [
+  {"key":"a","name":"测试 XML","type":0,"api":"./api/xml","searchable":1},
+  {"key":"b","name":"测试 JSON","type":1,"api":"https://example.org/api","searchable":0},
+ ],
+ "wallpaper":"./art.png",
+ "lives":[{"name":"测试","url":"../live.m3u"}],
+}

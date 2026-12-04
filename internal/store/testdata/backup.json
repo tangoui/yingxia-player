@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "preferences": {"theme":"light","accent":"jade","douban":false},
+  "sources":[{"id":"test","name":"测试片库","address":"https://example.com/config.json","kind":"vod","enabled":true}],
+  "history":[{"key":"test:1","title":"测试影片","position":21}],
+  "following":[{"key":"test:1","title":"测试影片"}],
+  "skip":{"test:1":{"intro":15,"outro":10}}
+}

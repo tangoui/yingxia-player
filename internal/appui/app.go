@@ -1,0 +1,501 @@
+// Package appui builds Yingxia's application pages with native Tango widgets.
+package appui
+
+import (
+	"image"
+	"slices"
+	"strings"
+	"time"
+
+	"yingxia/internal/store"
+
+	"github.com/tangoui/tango/ui"
+	"github.com/tangoui/tango/ui/a11y"
+	"github.com/tangoui/tango/ui/geom"
+	"github.com/tangoui/tango/ui/icon"
+	"github.com/tangoui/tango/ui/icon/lucide"
+	"github.com/tangoui/tango/ui/input"
+	"github.com/tangoui/tango/ui/layout"
+	"github.com/tangoui/tango/ui/paint"
+	"github.com/tangoui/tango/ui/text"
+	"github.com/tangoui/tango/ui/theme"
+)
+
+type Movie struct {
+	Progress                                                                 float32
+	References                                                               []Reference
+	Key, Title, Category, Year, Area, Tags, Notes, Description, Cast, Poster string
+	Site, ID                                                                 string
+	Score                                                                    float64
+	Hue                                                                      int
+	Art                                                                      string
+	Routes                                                                   []Route
+}
+
+type Reference struct {
+	SiteID, VideoID, SiteName string
+}
+
+type Route struct {
+	Site, Name string
+	Episodes   []Episode
+}
+
+type Episode struct {
+	Name, Address string
+	Headers       map[string]string
+}
+
+type PlaybackRequest struct {
+	Address  string
+	Headers  map[string]string
+	Position float64
+}
+
+// PlayerSurface is the injection point for the Tango video component in P5.
+type PlayerSurface interface {
+	Draw(*ui.Context, PlaybackRequest, ...layout.Option)
+}
+
+type Actions struct {
+	Channel      func(string)
+	ClearImages  func()
+	Keys         func()
+	Pin          func()
+	Import       func(kind, address, name string)
+	CancelImport func()
+	Reload       func()
+	Search       func(string)
+	CancelSearch func()
+	Detail       func(Movie)
+	Backup       func(importing bool)
+	Choose       func(kind string)
+	FullScreen   func(bool)
+	Theme        func(light bool, accent string)
+}
+
+type SourceHealth struct {
+	OK, Total int
+	Error     string
+}
+
+type App struct {
+	ChannelBusy                                                 bool
+	Channels                                                    map[string][]Movie
+	LocalFolder                                                 string
+	searchAt                                                    time.Time
+	PlaybackClose                                               func()
+	Store                                                       *store.Store
+	Actions                                                     Actions
+	Video                                                       PlayerSurface
+	State                                                       store.State
+	Page, Settings                                              string
+	Modal, ImportKind                                           string
+	Address, SourceName, Link, Referer, UserAgent               string
+	ImportBusy, ImportDone, Advanced, SearchOpen, Notifications bool
+	Unread                                                      bool
+	Query, QueryDone                                            string
+	Results                                                     []Movie
+	SearchBusy, HomeBusy, DetailBusy                            bool
+	SearchStatus, HomeStatus, DetailStatus, ImportStatus        string
+	Recommended, Latest, Local                                  []Movie
+	Health                                                      map[string]SourceHealth
+	Posters                                                     map[string]image.Image
+	Poster                                                      func(string) image.Image
+	Preview                                                     bool
+	Toast                                                       string
+	Player                                                      *playerState
+
+	p                               palette
+	navBack, navForward             []string
+	filter                          map[string]string
+	focusSearch, focusDialog        bool
+	hero                            int
+	heroAt                          time.Time
+	liveChannel, liveGroup, liveDay int
+	liveQuery                       string
+	liveStars                       map[int]bool
+	toastUntil                      time.Time
+	resultCategory                  string
+	playbackGeneration              uint64
+}
+
+func New(s *store.Store) *App {
+	a := &App{Store: s, State: s.Snapshot(), Page: "home", Settings: "general",
+		Health: map[string]SourceHealth{}, liveStars: map[int]bool{},
+		filter: map[string]string{}, resultCategory: "全部"}
+	if !a.State.Preferences.Started {
+		a.Page = "welcome"
+	} else {
+		switch a.State.Preferences.Options["启动时打开"] {
+		case "本地视频":
+			a.Page = "local"
+		case "直播":
+			a.Page = "live"
+		case "上次离开的页面":
+			if last := a.State.Preferences.Options["lastPage"]; last != "" {
+				a.Page = last
+			}
+		}
+	}
+	return a
+}
+
+func (a *App) Refresh() {
+	a.State = a.Store.Snapshot()
+	if a.Actions.Theme != nil {
+		a.Actions.Theme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)
+	}
+}
+
+func (a *App) Update(fn func(*store.State)) bool {
+	if err := a.Store.Update(fn); err != nil {
+		a.Message(err.Error())
+		return false
+	}
+	a.State = a.Store.Snapshot()
+	return true
+}
+
+func (a *App) Message(s string) {
+	a.Toast, a.toastUntil = s, time.Now().Add(2600*time.Millisecond)
+}
+
+func (a *App) Navigate(page string) {
+	if a.Page != page {
+		a.navBack = append(a.navBack, a.Page)
+		a.navForward = nil
+		a.show(page)
+	}
+}
+
+func (a *App) show(page string) {
+	a.Page, a.Notifications, a.hero = page, false, 0
+	a.heroAt = time.Time{}
+	clear(a.filter)
+	if a.Actions.Channel != nil {
+		a.Actions.Channel(page)
+	}
+	if !a.State.Preferences.Started || a.State.Preferences.Options["启动时打开"] == "上次离开的页面" {
+		a.Update(func(s *store.State) {
+			s.Preferences.Started = true
+			if page != "results" && page != "welcome" {
+				s.Preferences.Options["lastPage"] = page
+			}
+		})
+	}
+}
+
+func (a *App) move(back bool) {
+	from, to := &a.navBack, &a.navForward
+	if !back {
+		from, to = to, from
+	}
+	if n := len(*from); n > 0 {
+		page := (*from)[n-1]
+		*from, *to = (*from)[:n-1], append(*to, a.Page)
+		a.show(page)
+	}
+}
+
+func (a *App) OpenSearch() {
+	a.SearchOpen, a.focusSearch = true, true
+	a.Notifications = false
+}
+
+func (a *App) openModal(kind string) {
+	a.Modal, a.focusDialog = kind, true
+	a.ImportBusy, a.ImportDone, a.Advanced = false, false, false
+	a.Address, a.SourceName, a.Link, a.Referer, a.UserAgent, a.ImportStatus = "", "", "", "", "", ""
+	a.ImportKind = "vod"
+}
+
+func (a *App) closeModal() {
+	if a.Modal == "import" && a.ImportBusy && a.Actions.CancelImport != nil {
+		a.Actions.CancelImport()
+	}
+	a.Modal, a.ImportBusy = "", false
+}
+
+func (a *App) runSearch(q string) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return
+	}
+	a.Query = q
+	a.SearchOpen = false
+	a.searchAt = time.Time{}
+	a.resultCategory = "全部"
+	a.Navigate("results")
+	a.Update(func(s *store.State) {
+		s.Queries = slices.DeleteFunc(s.Queries, func(value string) bool { return value == q })
+		s.Queries = append([]string{q}, s.Queries...)
+		s.Queries = s.Queries[:min(10, len(s.Queries))]
+	})
+	if a.Preview {
+		a.Results = a.matches(q)
+		a.QueryDone = q
+	} else if a.Actions.Search != nil && (a.QueryDone != q || a.SearchBusy) {
+		a.Actions.Search(q)
+	}
+}
+
+func (a *App) Draw(c *ui.Context) {
+	prefs := a.State.Preferences
+	light := prefs.Theme == "light" || prefs.Theme == "system" && !c.Theme.Dark
+	a.p = colors(light, prefs.Accent)
+	ui.StackBox(c, func() {
+		if a.Player == nil || a.Player.mini {
+			ui.Row(c, func() {
+				a.sidebar(c)
+				ui.Column(c, func() {
+					a.top(c)
+					ui.Key(c, a.Page, func() {
+						ui.Scroll(c, func() {
+							page := ui.Div(c, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40}))
+							page.Opacity(c.AnimFrom(page.ID(), "open", 0, 1, pageTransition)).Body(func() { a.renderPage(c) })
+						}, layout.Fill())
+					})
+				}, layout.Fill())
+			}, fillBounds())
+		}
+		if a.Player != nil {
+			a.player(c)
+		}
+	}, layout.Fill()).Bg(a.p.bg)
+	if a.Notifications {
+		a.notificationPanel(c)
+	}
+	if a.SearchOpen {
+		a.searchOverlay(c)
+	}
+	if a.Modal != "" {
+		a.modal(c)
+	}
+	if a.Toast != "" {
+		if c.Now().Before(a.toastUntil) {
+			ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenCenter, ShiftY: c.Size().H/2 - 54}, func() {
+				ui.Div(c, layout.PadVH(11, 18)).Radius(12).Bg(hex(0x181a20)).Border(1, opacity(white, 20)).Body(func() {
+					label(c, a.Toast, 13, white)
+				})
+			})
+			c.WakeAt(a.toastUntil)
+		} else {
+			a.Toast = ""
+		}
+	}
+}
+
+type navItem struct {
+	page, title string
+	icon        *icon.Icon
+}
+
+var nav = []navItem{
+	{"home", "精选", lucide.House}, {"剧集", "电视剧", lucide.Tv},
+	{"电影", "电影", lucide.Film}, {"综艺", "综艺", lucide.Mic},
+	{"动漫", "动漫", lucide.Sparkles}, {"纪录片", "纪录片", lucide.Globe},
+	{"短剧", "短剧", lucide.Zap}, {"", "我的", nil}, {"live", "直播", lucide.Radio},
+	{"follow", "追剧", lucide.Bookmark}, {"history", "观看历史", lucide.Clock},
+}
+
+var navFoot = []navItem{
+	{"sources", "片源管理", lucide.Database}, {"local", "本地视频", lucide.Folder},
+	{"settings", "设置", lucide.Settings},
+}
+
+func fillBounds() layout.Option { return layout.Abs(0, 0, 0, 0) }
+
+func label(c *ui.Context, s string, size float32, col theme.Color) *ui.Label {
+	return ui.Text(c, s).Size(size).Color(col)
+}
+
+func heading(c *ui.Context, s string, size float32, col theme.Color) *ui.Label {
+	return label(c, s, size, col).Weight(text.Bold)
+}
+
+func gradient(l *paint.List, r geom.Rect, radius float32, from, to theme.Color) {
+	l.LinearStops(r, geom.Rad(radius), geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Bottom()),
+		paint.Stop{Offset: 0, Color: from}, paint.Stop{Offset: 1, Color: to})
+}
+
+func (a *App) mark(c *ui.Context, size, radius float32) {
+	ui.Div(c, layout.Size(size, size), layout.Center()).Radius(radius).Paint(func(l *paint.List, r geom.Rect) {
+		gradient(l, r, radius, a.p.accent, a.p.glow)
+	}).Body(func() { ui.Icon(c, lucide.SquarePlay).Size(size * .55).Color(white) })
+}
+
+func (a *App) action(c *ui.Context, s string, ic *icon.Icon, primary bool) bool {
+	col, bg := a.p.text, a.p.hover
+	if primary {
+		col, bg = a.p.ink, a.p.accent
+	}
+	box := ui.Div(c, layout.Dir(layout.Row), layout.H(32), layout.Middle(), layout.Gap(6), layout.PadVH(0, 14), layout.Shrink(0), layout.NoStretch()).Radius(16).Bg(bg)
+	if primary {
+		box.Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 16, a.p.accent, a.p.glow) })
+	}
+	interaction := buttonBox(box, s)
+	if interaction.Hovered && !primary {
+		box.Bg(a.p.border)
+	}
+	box.Body(func() {
+		if ic != nil {
+			ui.Icon(c, ic).Size(16).Color(col)
+		}
+		label(c, s, 12.5, col).Weight(text.Semibold).NoWrap()
+	})
+	return interaction.Clicked
+}
+
+func buttonBox(box *ui.Box, name string) ui.Interaction {
+	box.A11y(func(node *a11y.Node) {
+		node.Role = a11y.RoleButton
+		node.Name = name
+		node.Actions |= a11y.Press | a11y.Focus
+	})
+	return box.Focusable(input.CursorPointer)
+}
+
+func (a *App) iconButton(c *ui.Context, ic *icon.Icon, name string, size float32, col theme.Color) bool {
+	box := ui.Div(c, layout.Size(size, size), layout.Shrink(0), layout.Center()).Radius(10)
+	interaction := buttonBox(box, name)
+	if interaction.Hovered || interaction.FocusVisible {
+		box.Bg(a.p.hover)
+	}
+	box.Body(func() { ui.Icon(c, ic).Size(min(18, size*.65)).Color(col) })
+	return interaction.Clicked
+}
+
+func (a *App) navRow(c *ui.Context, item navItem) {
+	if item.page == "" {
+		ui.Div(c, layout.Padding(geom.Insets{Top: 14, Left: 10, Bottom: 6})).Body(func() { label(c, item.title, 11, a.p.subtle) })
+		return
+	}
+	ui.Key(c, item.page, func() {
+		row := ui.Div(c, layout.Dir(layout.Row), layout.H(38), layout.Middle(), layout.Gap(11), layout.PadVH(0, 12)).Radius(10)
+		col := a.p.muted
+		interaction := buttonBox(row, item.title)
+		if a.Page == item.page {
+			col = a.p.accent
+			row.Bg(opacity(col, 36))
+			row.Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.X-12, r.Y+10, 3, r.H-20), geom.Rad(2), col) })
+		} else if interaction.Hovered || interaction.FocusVisible {
+			row.Bg(a.p.hover)
+		}
+		row.Body(func() {
+			ui.Icon(c, item.icon).Size(18).Color(col)
+			label(c, item.title, 13, col).Weight(text.Semibold)
+			if a.Preview && item.page == "follow" {
+				ui.Spacer(c)
+				ui.Div(c, layout.Size(18, 18), layout.Center()).Bg(a.p.accent).Radius(9).Body(func() { heading(c, "3", 10, a.p.ink) })
+			}
+		})
+		if interaction.Clicked {
+			a.Navigate(item.page)
+			c.Invalidate()
+		}
+	})
+}
+
+func (a *App) sidebar(c *ui.Context) {
+	ui.Div(c, layout.W(sideWidth), layout.Shrink(0), layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 12, Right: 12, Bottom: 12})).
+		Bg(a.p.side).Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.Right()-1, r.Y, 1, r.H), geom.Radii{}, a.p.line) }).Body(func() {
+		ui.Gap(c, 30)
+		ui.Row(c, func() {
+			a.mark(c, 30, 9)
+			ui.Column(c, func() {
+				heading(c, "影匣", 17, a.p.text)
+				label(c, "YINGXIA", 10, a.p.subtle)
+			})
+		}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Left: 8, Bottom: 18}))
+		for _, item := range nav {
+			a.navRow(c, item)
+		}
+		ui.Spacer(c)
+		for _, item := range navFoot {
+			a.navRow(c, item)
+		}
+	})
+}
+
+func (a *App) top(c *ui.Context) {
+	ui.Row(c, func() {
+		if a.iconButton(c, lucide.ChevronLeft, "上一页", 30, a.p.muted) {
+			a.move(true)
+		}
+		if a.iconButton(c, lucide.ChevronRight, "下一页", 30, a.p.muted) {
+			a.move(false)
+		}
+		ui.Spacer(c)
+		bar := ui.Div(c, layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 14, 6), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
+		bar.Body(func() {
+			ui.Icon(c, lucide.Search).Size(17).Color(a.p.subtle)
+			label(c, "搜索影片、演员、类型", 13, a.p.subtle).Ellipsis()
+			ui.Spacer(c)
+			a.keyCap(c, ui.ShortcutLabel("CmdOrCtrl+K"))
+		})
+		if buttonBox(bar, "搜索影片、演员、类型").Clicked {
+			a.OpenSearch()
+			c.Invalidate()
+		}
+		ui.Spacer(c)
+		if a.action(c, "打开链接", lucide.Link, false) {
+			a.openModal("link")
+			c.Invalidate()
+		}
+		if a.iconButton(c, lucide.Bell, "通知", 34, a.p.muted) {
+			a.Notifications = !a.Notifications
+			c.Invalidate()
+		}
+		if a.action(c, "导入片源", lucide.Plus, true) {
+			a.openModal("import")
+			c.Invalidate()
+		}
+	}, layout.H(topHeight), layout.PadVH(0, pageInset), layout.Middle(), layout.Gap(8), layout.Shrink(0))
+}
+
+func (a *App) keyCap(c *ui.Context, key string) {
+	ui.Div(c, layout.PadVH(2, 5), layout.Center()).Radius(5).Bg(a.p.panel).Border(1, a.p.border).Body(func() {
+		label(c, key, 10, a.p.subtle).NoWrap()
+	})
+}
+
+func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
+	ui.Row(c, func() {
+		heading(c, title, 24, a.p.text).NoWrap()
+		if sub != "" {
+			label(c, sub, 13, a.p.subtle).Ellipsis().Layout(layout.Shrink(1))
+		}
+		ui.Spacer(c)
+		if tools != nil {
+			tools()
+		}
+	}, layout.Middle(), layout.Gap(12), layout.Padding(geom.Insets{Top: 8, Bottom: 6}))
+}
+
+func (a *App) empty(c *ui.Context, message string) {
+	ui.Div(c, layout.Center(), layout.PadVH(80, 12)).Body(func() { label(c, message, 13, a.p.subtle) })
+}
+
+func (a *App) renderPage(c *ui.Context) {
+	switch a.Page {
+	case "home":
+		a.home(c)
+	case "live":
+		a.live(c)
+	case "history", "follow":
+		a.collection(c)
+	case "sources":
+		a.sources(c)
+	case "local":
+		a.local(c)
+	case "settings":
+		a.settings(c)
+	case "welcome":
+		a.welcome(c)
+	case "results":
+		a.results(c)
+	default:
+		a.channel(c)
+	}
+}

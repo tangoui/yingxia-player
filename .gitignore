@@ -1,0 +1,8 @@
+/build/
+# Windows resources tan build writes next to main.go (left behind by Ctrl-C)
+zz_tan_*.syso
+node_modules/
+.DS_Store
+
+# Local Tango guidance installed by tan init
+/.agents/
