@@ -437,7 +437,7 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 			shadows := []paint.Shadow{{Spread: 1, Color: a.p.line}}
 			if hit.Hovered {
 				raise, zoom = -4, 1.06
-				shadows = append(shadows, paint.Shadow{Y: 14, Blur: 30, Color: opacity(black, 115)})
+				shadows = []paint.Shadow{{Y: 14, Blur: 30, Color: opacity(black, 115)}, {Spread: 1, Color: a.p.border}}
 			}
 			pic.Transform(geom.Translate(0, c.Anim(pic.ID(), "raise", raise, 250*time.Millisecond))).Shadow(shadows).Body(func() {
 				art := ui.Div(c, fillBounds(), layout.Dir(layout.Stack))
@@ -465,10 +465,7 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 					})
 				}
 				if hit.Hovered {
-					ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 46)).Body(func() {
-						ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(22).Bg(a.p.accent).
-							Body(func() { ui.Icon(c, iconPlay).Size(20).Color(a.p.ink) })
-					})
+					a.cardPlayOverlay(c)
 				}
 			})
 			color := a.p.text

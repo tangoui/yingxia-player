@@ -651,9 +651,7 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 						Shadows(ui.TextShadow{Y: 2, Blur: 8, Color: opacity(black, 204)}).Layout(layout.Abs(layout.Unset, layout.Unset, 6, 6))
 				}
 				if hover {
-					ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 46)).Body(func() {
-						ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(22).Bg(a.p.accent).Body(func() { ui.Icon(c, iconPlay).Size(20).Color(a.p.ink) })
-					})
+					a.cardPlayOverlay(c)
 					if wide {
 						remove := ui.Div(c, layout.Abs(layout.Unset, 6, 6, layout.Unset), layout.Size(24, 24), layout.Center()).
 							Radius(12).Bg(opacity(black, 128))
@@ -685,6 +683,14 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 			a.OpenMovie(m)
 			c.Invalidate()
 		}
+	})
+}
+
+func (a *App) cardPlayOverlay(c *ui.Context) {
+	ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 46)).Body(func() {
+		ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(22).Bg(opacity(a.p.accent, 235)).
+			Shadow([]paint.Shadow{{Y: 8, Blur: 24, Color: opacity(black, 102)}}).
+			Body(func() { ui.Icon(c, iconPlay).Size(20).Color(a.p.ink) })
 	})
 }
 
