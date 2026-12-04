@@ -784,12 +784,25 @@ func drawPoster(l *paint.List, r geom.Rect, m Movie) {
 			l.Fill(geom.R(x, y, 1.3, 1.3), geom.Rad(.7), opacity(white, uint8(70+rnd()*150)))
 		}
 	}
-	for i := 12; i > 0; i-- {
-		radius := sr * 2.4 * float32(i) / 12
-		l.Fill(geom.R(sx-radius, sy-radius, 2*radius, 2*radius), geom.Rad(radius), opacity(hsl(hue+40, 100, 74), uint8(4+(12-i)*2)))
+	halo := sr * 2.6
+	switch kind {
+	case "mount", "wave":
+		halo = sr * 2.4
+	case "city":
+		halo = sr * 2.2
 	}
-	if kind == "moon" || kind == "mount" {
+	l.Gradient(paint.Gradient{Kind: paint.GradientRadial, Rect: r, Start: geom.Pt(sx, sy), End: geom.Pt(sx+halo, sy),
+		Stops: []paint.Stop{
+			{Offset: 0, Color: opacity(hsl(hue+40, 100, 85), 242)},
+			{Offset: .35, Color: opacity(hsl(hue+40, 100, 70), 89)},
+			{Offset: 1, Color: opacity(hsl(hue+40, 100, 60), 0)},
+		}})
+	switch kind {
+	case "moon":
 		l.Fill(geom.R(sx-sr, sy-sr, 2*sr, 2*sr), geom.Rad(sr), hsl(hue+40, 80, 90))
+	case "mount":
+		radius := sr * .7
+		l.Fill(geom.R(sx-radius, sy-radius, 2*radius, 2*radius), geom.Rad(radius), hsl(hue+45, 100, 88))
 	}
 	switch kind {
 	case "moon", "city":
