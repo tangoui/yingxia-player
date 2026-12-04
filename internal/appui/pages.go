@@ -12,7 +12,6 @@ import (
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/geom"
 	"github.com/tangoui/tango/ui/icon"
-	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
 	"github.com/tangoui/tango/ui/text"
@@ -20,7 +19,7 @@ import (
 )
 
 func (a *App) welcome(c *ui.Context) {
-	ui.Column(c, func() {
+	a.observeBounds(".welcome", ui.Column(c, func() {
 		a.mark(c, 84, 24)
 		label(c, "欢迎使用影匣", 32, a.p.text).Weight(text.Weight(800)).LineHeight(45).Layout(layout.Margin(geom.Insets{Top: 26}))
 		intro := "本地视频即开即播。导入你自己的片源后，可以跨站搜索、追剧和看直播。"
@@ -32,11 +31,12 @@ func (a *App) welcome(c *ui.Context) {
 			color                     theme.Color
 		}
 		cards := []card{
-			{"打开本地视频", "MKV、MP4 等视频，支持同名字幕", "选择文件", "local", lucide.Folder, hex(0x3b82f6)},
-			{"导入点播配置", "支持 TVBox 单仓和多仓配置", "导入配置", "vod", lucide.Database, hex(0xf59e0b)},
-			{"添加直播列表", "M3U / TXT 频道表，带节目单和回看", "添加列表", "live", lucide.Radio, hex(0xef4444)},
+			{"打开本地视频", "MKV、MP4 等视频，支持同名字幕", "选择文件", "local", iconFolder, hex(0x3b82f6)},
+			{"导入点播配置", "支持 TVBox 单仓和多仓配置", "导入配置", "vod", iconDatabase, hex(0xf59e0b)},
+			{"添加直播列表", "M3U / TXT 频道表，带节目单和回看", "添加列表", "live", iconLive, hex(0xef4444)},
 		}
-		ui.Row(c, func() {
+		ui.Gap(c, 42)
+		a.observeBounds(".wcards", ui.Row(c, func() {
 			for _, item := range cards {
 				b := ui.Div(c, layout.Size(min(232, (c.Size().W-sideWidth-94)/3), 204), layout.PadVH(23, 21)).Radius(16).Border(1, a.p.line).Bg(a.p.panel)
 				hit := buttonBox(b, item.title)
@@ -52,7 +52,7 @@ func (a *App) welcome(c *ui.Context) {
 					label(c, item.desc, 12.5, a.p.subtle).LineHeight(20).Layout(layout.MinH(40), layout.Margin(geom.Insets{Top: 6}))
 					ui.Row(c, func() {
 						label(c, item.button, 12.5, a.p.accent).Weight(text.Semibold)
-						ui.Icon(c, lucide.ChevronRight).Size(15).Color(a.p.accent)
+						ui.Icon(c, iconRight).Size(15).Color(a.p.accent)
 					}, layout.Gap(2), layout.Middle(), layout.Margin(geom.Insets{Top: 14}))
 				})
 				if hit.Clicked {
@@ -66,9 +66,9 @@ func (a *App) welcome(c *ui.Context) {
 					c.Invalidate()
 				}
 			}
-		}, layout.Gap(16), layout.Padding(geom.Insets{Top: 38}))
+		}, layout.Gap(16)))
 		ui.Row(c, func() {
-			ui.Icon(c, lucide.Shield).Size(15).Color(a.p.subtle)
+			ui.Icon(c, iconShield).Size(15).Color(a.p.subtle)
 			label(c, "影匣不内置任何片源，配置、历史和追剧只保存在本机", 12, a.p.subtle).NoWrap()
 		}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Top: 36, Bottom: 14}))
 		skip := ui.Link(c, "稍后再说，先逛逛首页")
@@ -77,7 +77,7 @@ func (a *App) welcome(c *ui.Context) {
 			a.Navigate("home")
 			c.Invalidate()
 		}
-	}, layout.Center(), layout.MinH(700), layout.Pad(30))
+	}, layout.Center(), layout.MinH(700), layout.Pad(30)))
 }
 
 func (a *App) choose(kind string) {
@@ -100,7 +100,7 @@ func (a *App) collection(c *ui.Context) {
 			a.openModal("history")
 			c.Invalidate()
 		}
-		if !history && a.Preview && a.action(c, "检查更新", lucide.RefreshCw, false) {
+		if !history && a.Preview && a.action(c, "检查更新", iconRefresh, false) {
 			a.Message("示例记录已更新")
 			c.Invalidate()
 		}
@@ -126,7 +126,7 @@ func (a *App) collection(c *ui.Context) {
 		}
 		m := a.movieForEntry(e)
 		ui.Key(c, e.Key, func() {
-			row := ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.Gap(16), layout.Pad(13), layout.Margin(geom.Insets{Top: 10})).Radius(14).Bg(a.p.panel).Border(1, a.p.line)
+			row := a.measuredBox(c, ".fitem", layout.Dir(layout.Row), layout.Middle(), layout.Gap(16), layout.Pad(13), layout.Margin(geom.Insets{Top: 10})).Radius(14).Bg(a.p.panel).Border(1, a.p.line)
 			hit := buttonBox(row, m.Title)
 			if hit.Hovered {
 				row.Border(1, a.p.border)
@@ -176,11 +176,11 @@ func (a *App) collection(c *ui.Context) {
 						ui.Div(c, layout.Abs(0, 0, layout.Unset, 0), layout.W(m.Progress*260)).Radius(2).Bg(a.p.accent)
 					})
 				}, layout.Fill(), layout.Gap(6))
-				if a.action(c, cta, lucide.Play, unread > 0) {
+				if a.action(c, cta, iconPlay, unread > 0) {
 					a.openEntry(m, e)
 					c.Invalidate()
 				}
-				if !history && a.iconButton(c, lucide.X, "取消追剧", 34, a.p.muted) {
+				if !history && a.iconButton(c, iconClose, "取消追剧", 34, a.p.muted) {
 					a.toggleFollow(m)
 					c.Invalidate()
 				}
@@ -227,10 +227,10 @@ func (a *App) openEntry(m Movie, e store.Entry) {
 
 func (a *App) sources(c *ui.Context) {
 	a.pageHead(c, "片源管理", "点播配置与直播列表", func() {
-		if a.action(c, "全部测速", lucide.RefreshCw, false) && a.Actions.Reload != nil {
+		if a.action(c, "全部测速", iconRefresh, false) && a.Actions.Reload != nil {
 			a.Actions.Reload()
 		}
-		if a.action(c, "导入配置", lucide.Plus, true) {
+		if a.action(c, "导入配置", iconPlus, true) {
 			a.openModal("import")
 			c.Invalidate()
 		}
@@ -241,13 +241,13 @@ func (a *App) sources(c *ui.Context) {
 	for _, src := range a.State.Sources {
 		ui.Key(c, src.ID, func() {
 			h, ok := a.Health[src.ID]
-			ic, color := lucide.Database, hex(0x3b82f6)
+			ic, color := iconDatabase, hex(0x3b82f6)
 			if src.Kind == "live" {
-				ic, color = lucide.Radio, hex(0xef4444)
+				ic, color = iconLive, hex(0xef4444)
 			} else if !src.Enabled {
 				color = hex(0x8b5cf6)
 			}
-			ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.MinH(96), layout.Pad(17), layout.Gap(16), layout.Margin(geom.Insets{Top: 10})).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
+			a.measuredBox(c, ".cfg", layout.Dir(layout.Row), layout.Middle(), layout.MinH(96), layout.Pad(17), layout.Gap(16), layout.Margin(geom.Insets{Top: 10})).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
 				ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(12).Bg(color).Body(func() { ui.Icon(c, ic).Size(20).Color(white) })
 				ui.Column(c, func() {
 					ui.Row(c, func() {
@@ -300,7 +300,7 @@ func (a *App) sources(c *ui.Context) {
 					}
 					c.Invalidate()
 				}
-				if a.iconButton(c, lucide.Settings, "管理 "+src.Name, 34, a.p.muted) {
+				if a.iconButton(c, iconSettings, "管理 "+src.Name, 34, a.p.muted) {
 					a.openModal("remove")
 					a.Address, a.SourceName = src.ID, src.Name
 					c.Invalidate()
@@ -309,31 +309,31 @@ func (a *App) sources(c *ui.Context) {
 		})
 	}
 	ui.Div(c, layout.Dir(layout.Row), layout.PadVH(14, 16), layout.Gap(10), layout.Margin(geom.Insets{Top: 16})).Radius(12).Bg(a.p.field).Body(func() {
-		ui.Icon(c, lucide.Info).Size(18).Color(a.p.muted)
+		ui.Icon(c, iconInfo).Size(18).Color(a.p.muted)
 		label(c, "影匣不内置任何片源，也不提供默认配置。导入的配置、观看历史和追剧数据只保存在本机，不会上传。请只使用你有权访问的内容。", 12.5, a.p.muted).LineHeight(21.25)
 	})
 }
 
 func (a *App) local(c *ui.Context) {
 	a.pageHead(c, "本地视频", "双击文件、拖进窗口或 "+ui.ShortcutLabel("CmdOrCtrl+O")+" 都能直接播放", func() {
-		if a.action(c, "打开链接", lucide.Link, false) {
+		if a.action(c, "打开链接", iconLink, false) {
 			a.openModal("link")
 			c.Invalidate()
 		}
-		if a.action(c, "打开文件夹", lucide.Folder, false) {
+		if a.action(c, "打开文件夹", iconFolder, false) {
 			a.choose("folder")
 		}
-		if a.action(c, "打开文件", lucide.Plus, true) {
+		if a.action(c, "打开文件", iconPlus, true) {
 			a.choose("video")
 		}
 	})
-	drop := ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.Gap(22), layout.PadVH(26, 28), layout.MinH(122), layout.Margin(geom.Insets{Top: 14})).Radius(16).DashedBorder(1.5, a.p.border)
+	drop := a.measuredBox(c, ".drop", layout.Dir(layout.Row), layout.Middle(), layout.Gap(22), layout.PadVH(26, 28), layout.MinH(122), layout.Margin(geom.Insets{Top: 14})).Radius(16).DashedBorder(1.5, a.p.border)
 	drop.Paint(func(l *paint.List, r geom.Rect) {
 		l.LinearStops(r, geom.Rad(16), geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Bottom()),
 			paint.Stop{Offset: 0, Color: opacity(a.p.accent, 18)}, paint.Stop{Offset: .6, Color: opacity(a.p.accent, 0)})
 	})
 	drop.Body(func() {
-		ui.Div(c, layout.Size(60, 60), layout.Center()).Bg(opacity(a.p.accent, 40)).Radius(18).Body(func() { ui.Icon(c, lucide.Download).Size(28).Color(a.p.accent) })
+		ui.Div(c, layout.Size(60, 60), layout.Center()).Bg(opacity(a.p.accent, 40)).Radius(18).Body(func() { ui.Icon(c, iconDownload).Size(28).Color(a.p.accent) })
 		ui.Column(c, func() {
 			heading(c, "把视频拖到这里开始播放", 16, a.p.text)
 			description := "支持 MKV、MP4、MOV、AVI、RMVB、TS、FLV 等常见格式"
@@ -348,7 +348,7 @@ func (a *App) local(c *ui.Context) {
 	}
 	if a.LocalFolder != "" || a.Preview {
 		a.section(c, "文件夹", "添加后自动发现新文件", nil)
-		ui.Row(c, func() {
+		a.observeBounds(".fchips", ui.Row(c, func() {
 			folder := filepath.Base(a.LocalFolder)
 			a.folderChip(c, folder, len(a.Local), true, false)
 			if a.Preview {
@@ -358,7 +358,7 @@ func (a *App) local(c *ui.Context) {
 			if a.folderChip(c, "添加文件夹", 0, false, true) {
 				a.choose("folder")
 			}
-		}, layout.Gap(8), layout.WrapItems())
+		}, layout.Gap(8), layout.WrapItems()))
 	}
 	if len(a.Local) > 0 {
 		title := "最近打开"
@@ -366,7 +366,7 @@ func (a *App) local(c *ui.Context) {
 			title = filepath.Base(a.LocalFolder)
 		}
 		a.section(c, title, a.LocalFolder, func() {
-			if a.textButton(c, "从头播放", lucide.ChevronRight, 24, theme.Color{}, a.p.muted) {
+			if a.textButton(c, "从头播放", iconRight, 24, theme.Color{}, a.p.muted) {
 				a.OpenMovie(a.Local[0])
 				c.Invalidate()
 			}
@@ -378,7 +378,7 @@ func (a *App) local(c *ui.Context) {
 func (a *App) folderChip(c *ui.Context, caption string, count int, active, add bool) bool {
 	b := ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.PadVH(0, 14), layout.Middle(), layout.Gap(8)).Radius(10).
 		Bg(a.p.panel).Border(1, a.p.line)
-	color, ic := a.p.muted, lucide.Folder
+	color, ic := a.p.muted, iconFolder
 	if active {
 		color = a.p.text
 		b.Bg(a.p.panel).Border(1, a.p.accent).Paint(func(l *paint.List, r geom.Rect) {
@@ -386,7 +386,7 @@ func (a *App) folderChip(c *ui.Context, caption string, count int, active, add b
 		})
 	}
 	if add {
-		ic = lucide.Plus
+		ic = iconPlus
 		b.Bg(theme.Color{}).DashedBorder(1, a.p.line)
 	}
 	hit := buttonBox(b, caption)
@@ -408,13 +408,15 @@ func (a *App) localGrid(c *ui.Context) {
 	available := c.Size().W - sideWidth - 2*pageInset
 	cols := max(1, int((available+16)/246))
 	width := (available - 16*float32(cols-1)) / float32(cols)
-	for start := 0; start < len(a.Local); start += cols {
-		ui.Row(c, func() {
-			for i := start; i < min(start+cols, len(a.Local)); i++ {
-				a.localCard(c, i, width)
-			}
-		}, layout.Gap(16), layout.Margin(geom.Insets{Bottom: 22}))
-	}
+	a.observeBounds(".lgrid", ui.Column(c, func() {
+		for start := 0; start < len(a.Local); start += cols {
+			ui.Row(c, func() {
+				for i := start; i < min(start+cols, len(a.Local)); i++ {
+					a.localCard(c, i, width)
+				}
+			}, layout.Gap(16))
+		}
+	}, layout.Gap(22)))
 }
 
 func (a *App) localCard(c *ui.Context, index int, width float32) {
@@ -423,9 +425,18 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 		b := ui.Div(c, layout.W(width), layout.Shrink(0))
 		hit := buttonBox(b, movie.Title)
 		b.Body(func() {
-			ui.Div(c, layout.Size(width, width*9/16), layout.Dir(layout.Stack)).Clip().Radius(10).
-				Shadow([]paint.Shadow{{Spread: 1, Color: a.p.line}}).Body(func() {
-				a.art(c, movie, true, false, fillBounds())
+			pic := a.measuredBox(c, ".card .pic", layout.Size(width, width*9/16), layout.Dir(layout.Stack)).Clip().Radius(10)
+			raise, zoom := float32(0), float32(1)
+			shadows := []paint.Shadow{{Spread: 1, Color: a.p.line}}
+			if hit.Hovered {
+				raise, zoom = -4, 1.06
+				shadows = append(shadows, paint.Shadow{Y: 14, Blur: 30, Color: opacity(black, 115)})
+			}
+			pic.Transform(geom.Translate(0, c.Anim(pic.ID(), "raise", raise, 250*time.Millisecond))).Shadow(shadows).Body(func() {
+				art := ui.Div(c, fillBounds(), layout.Dir(layout.Stack))
+				art.Scale(c.Anim(art.ID(), "zoom", zoom, 500*time.Millisecond)).Body(func() {
+					a.art(c, movie, true, false, fillBounds())
+				})
 				if a.Preview {
 					ui.Row(c, func() {
 						a.localBadge(c, "4K", false)
@@ -449,7 +460,7 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 				if hit.Hovered {
 					ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 46)).Body(func() {
 						ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(22).Bg(a.p.accent).
-							Body(func() { ui.Icon(c, lucide.Play).Size(20).Color(a.p.ink) })
+							Body(func() { ui.Icon(c, iconPlay).Size(20).Color(a.p.ink) })
 					})
 				}
 			})
@@ -519,14 +530,14 @@ func (a *App) live(c *ui.Context) {
 				}
 			})
 			ui.Div(c, layout.W(260), layout.Shrink(0), layout.Pad(10)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
-				ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(lucide.Search).Disabled(true).Changed()
+				ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(iconSearch).Disabled(true).Changed()
 				a.empty(c, "暂无频道")
 			})
 			ui.Div(c, layout.Fill(), layout.Center(), layout.Gap(14)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
-				ui.Icon(c, lucide.Radio).Size(32).Color(a.p.muted)
+				ui.Icon(c, iconLive).Size(32).Color(a.p.muted)
 				heading(c, "直播列表", 18, a.p.text)
 				label(c, "节目单与回看将在后续版本提供", 13, a.p.muted)
-				if a.action(c, "添加直播列表", lucide.Plus, true) {
+				if a.action(c, "添加直播列表", iconPlus, true) {
 					a.openModal("import")
 					a.ImportKind = "live"
 					c.Invalidate()
@@ -536,8 +547,8 @@ func (a *App) live(c *ui.Context) {
 		return
 	}
 	current := demoChannels[a.liveChannel]
-	ui.Row(c, func() {
-		ui.Div(c, layout.W(150), layout.Pad(9), layout.Shrink(0)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
+	a.observeBounds(".live", ui.Row(c, func() {
+		a.measuredBox(c, ".lgroups", layout.W(150), layout.Pad(9), layout.Shrink(0)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
 			for i, group := range groups {
 				b := ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.PadVH(0, 12), layout.Middle()).Radius(9)
 				color, weight := a.p.muted, text.Regular
@@ -559,8 +570,8 @@ func (a *App) live(c *ui.Context) {
 			ui.Spacer(c)
 			label(c, "直播源来自你导入的 M3U 列表", 11, a.p.subtle).LineHeight(17.6).Layout(layout.Margin(geom.Insets{Left: 6, Right: 6, Top: 10, Bottom: 10}))
 		})
-		ui.Div(c, layout.W(260), layout.Pad(9), layout.Shrink(0), layout.Gap(10)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
-			ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(lucide.Search).A11yLabel("搜索频道").Layout(layout.H(32)).Changed()
+		a.measuredBox(c, ".lchans", layout.W(260), layout.Pad(9), layout.Shrink(0), layout.Gap(10)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
+			ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(iconSearch).A11yLabel("搜索频道").Layout(layout.H(32)).Changed()
 			ui.Scroll(c, func() {
 				for i, item := range demoChannels {
 					if a.liveGroup == 0 && !a.liveStars[i] || !strings.Contains(item.title, a.liveQuery) {
@@ -586,7 +597,7 @@ func (a *App) live(c *ui.Context) {
 							if a.liveStars[i] {
 								color = hex(0xffc14d)
 							}
-							if a.iconButton(c, lucide.Star, "收藏 "+item.title, 20, color) {
+							if a.iconButton(c, iconStar, "收藏 "+item.title, 20, color) {
 								a.liveStars[i] = !a.liveStars[i]
 								c.Invalidate()
 							}
@@ -600,7 +611,7 @@ func (a *App) live(c *ui.Context) {
 			}, layout.Fill())
 		})
 		ui.Div(c, layout.Fill(), layout.Pad(1)).Radius(14).Clip().Bg(a.p.panel).Border(1, a.p.line).Body(func() {
-			ui.Div(c, layout.H(max(180, (c.Size().W-sideWidth-2*pageInset-444)*9/16)), layout.Dir(layout.Stack)).Bg(stage).Body(func() {
+			a.measuredBox(c, ".lv", layout.H(max(180, (c.Size().W-sideWidth-2*pageInset-444)*9/16)), layout.Dir(layout.Stack)).Bg(stage).Body(func() {
 				if len(a.Latest) > 0 {
 					m := a.Latest[(a.liveChannel*5)%len(a.Latest)]
 					previewScene(c, m.Hue, m.Art == "moon")
@@ -610,7 +621,7 @@ func (a *App) live(c *ui.Context) {
 				})
 				heading(c, current.title+" · "+current.programme, 15, white).Layout(layout.Abs(14, layout.Unset, 14, 12))
 			})
-			ui.Column(c, func() {
+			a.observeBounds(".epg", ui.Column(c, func() {
 				ui.Row(c, func() {
 					for i, day := range []string{"昨天", "今天", "明天"} {
 						background, color := theme.Color{}, a.p.muted
@@ -659,7 +670,7 @@ func (a *App) live(c *ui.Context) {
 						}
 					})
 				}
-			}, layout.PadVH(8, 12), layout.Gap(3))
+			}, layout.PadVH(8, 12), layout.Gap(3), layout.Fill()))
 		})
-	}, layout.Gap(16), layout.H(max(560, c.Size().H-126)))
+	}, layout.Gap(16), layout.H(max(560, c.Size().H-126))))
 }

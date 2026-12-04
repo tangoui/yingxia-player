@@ -15,7 +15,6 @@ import (
 	"github.com/tangoui/tango/ui/a11y"
 	"github.com/tangoui/tango/ui/geom"
 	"github.com/tangoui/tango/ui/icon"
-	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/input"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
@@ -28,7 +27,7 @@ type playerState struct {
 	episode, route, episodeRange, dmColor       int
 	descending, sideHidden                      bool
 	quality                                     string
-	position, volume                            float64
+	position, volume, sourceTipPosition         float64
 	playing, muted, danmaku, mini, wide, failed bool
 	tab, menu, message, comment                 string
 	headers                                     map[string]string
@@ -253,7 +252,7 @@ func (a *App) player(c *ui.Context) {
 }
 
 func (a *App) stage(c *ui.Context, p *playerState) {
-	scene := ui.Div(c, layout.Fill(), layout.Dir(layout.Stack)).Bg(stage).Clip()
+	scene := a.measuredBox(c, ".vid", layout.Fill(), layout.Dir(layout.Stack)).Bg(stage).Clip()
 	hit := scene.Interact(input.CursorDefault)
 	point, in := c.Pointer()
 	if p.lastMotion.IsZero() || in && p.lastPointer != point {
@@ -306,15 +305,12 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 				if i > 0 {
 					color = danmakuColors[i]
 				}
-				label(c, t, 19, opacity(color, 235)).Weight(text.Semibold).Stroke(1, opacity(black, 204)).
+				label(c, t, 19, opacity(color, 235)).Weight(text.Semibold).Shadows(danmakuShadows(opacity(black, 204))...).
 					Layout(layout.Abs(20+float32(i)*115, 62+float32(i)*34, layout.Unset, layout.Unset))
 			}
 		}
 		if p.failed {
 			a.failure(c, p)
-		}
-		if a.Preview {
-			ui.Row(c, func() { windowLights(c) }, layout.Abs(16, 16, layout.Unset, layout.Unset), layout.Gap(8))
 		}
 		if controlsOpacity > 0 {
 			chrome := ui.Div(c, fillBounds(), layout.Dir(layout.Stack)).Opacity(controlsOpacity)
@@ -324,10 +320,13 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 				})
 			})
 		}
+		if a.Preview {
+			ui.Row(c, func() { windowLights(c) }, layout.Abs(16, 16, layout.Unset, layout.Unset), layout.Gap(8))
+		}
 		if !p.playing && !p.failed {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() {
 				ui.Div(c, layout.Size(76, 76), layout.Center()).Radius(38).Bg(opacity(black, 120)).Border(1, opacity(white, 38)).
-					Body(func() { ui.Icon(c, lucide.Play).Size(30).Color(white) })
+					Body(func() { ui.Icon(c, iconPlay).Size(30).Color(white) })
 			})
 		}
 	})
@@ -344,17 +343,19 @@ func (a *App) playerChrome(c *ui.Context, p *playerState) {
 		if hit.Hovered {
 			back.Bg(opacity(white, 51))
 		}
-		back.Body(func() { ui.Icon(c, lucide.ArrowLeft).Size(18).Color(white) })
+		back.Body(func() { ui.Icon(c, iconLeft).Size(18).Color(white) })
 		if hit.Clicked {
 			c.SetFocus(0)
 			a.ClosePlayer()
 			c.Invalidate()
 		}
-		heading(c, p.movie.Title, 16, white).Ellipsis()
-		label(c, p.episodeName(), 13, opacity(white, 153)).Ellipsis()
+		ui.Row(c, func() {
+			label(c, p.movie.Title, 16, white).Weight(text.Semibold).Ellipsis()
+			label(c, p.episodeName(), 13, opacity(white, 153)).Ellipsis()
+		}, layout.Gap(8), layout.Middle())
 		ui.Spacer(c)
 		ui.Div(c, layout.PadVH(3, 6), layout.Center()).Radius(5).Border(1, opacity(white, 77)).
-			Body(func() { heading(c, p.quality, 10.5, white).NoWrap() })
+			Body(func() { heading(c, p.quality, 10.5, white).LetterSpacing(.5).NoWrap() })
 		if p.route < len(p.movie.Routes) {
 			route := p.movie.Routes[p.route]
 			label(c, strings.Trim(route.Site+" · "+route.Name, " ·"), 12, opacity(white, 179)).Ellipsis()
@@ -398,6 +399,11 @@ func playbackTime(seconds float64) string {
 	return fmt.Sprintf("%d:%02d", total/60, total%60)
 }
 
+func danmakuShadows(col theme.Color) []ui.TextShadow {
+	return []ui.TextShadow{{X: 1, Blur: 1, Color: col}, {X: -1, Blur: 1, Color: col},
+		{Y: 1, Blur: 1, Color: col}, {Y: -1, Blur: 1, Color: col}}
+}
+
 func (a *App) previewSubtitle(c *ui.Context, p *playerState, controls float32, mini bool) {
 	captions := [][2]string{
 		{"这案子，不止一条人命。", "This case involves more than one life."},
@@ -425,9 +431,11 @@ func (a *App) previewSubtitle(c *ui.Context, p *playerState, controls float32, m
 		bottom, size = 12, 13
 	}
 	ui.Column(c, func() {
-		label(c, lines[0], size, white).LineHeight(size*1.45).Align(ui.AlignCenter).Weight(text.Medium).Stroke(1.5, black)
+		label(c, lines[0], size, white).LineHeight(size*1.45).Align(ui.AlignCenter).Weight(text.Medium).
+			LetterSpacing(1).Shadows(ui.TextShadow{Blur: 3, Color: black}, ui.TextShadow{Blur: 3, Color: black},
+			ui.TextShadow{Y: 2, Blur: 6, Color: opacity(black, 204)})
 		if !mini {
-			label(c, lines[1], 14, opacity(white, 191)).LineHeight(19).Align(ui.AlignCenter).Stroke(1, black)
+			label(c, lines[1], 14, opacity(white, 191)).LineHeight(19).Align(ui.AlignCenter).Shadows(ui.TextShadow{Blur: 3, Color: black})
 		}
 	}, layout.Abs(0, layout.Unset, 0, bottom), layout.Gap(3))
 }
@@ -437,7 +445,7 @@ func (a *App) controls(c *ui.Context, p *playerState, mini bool) {
 		a.seekBar(c, p, true)
 		return
 	}
-	ui.Div(c, layout.Abs(0, layout.Unset, 0, 0), layout.Dir(layout.Stack), layout.H(108)).
+	a.measuredBox(c, ".pbot", layout.Abs(0, layout.Unset, 0, 0), layout.Dir(layout.Stack), layout.H(108)).
 		Paint(func(l *paint.List, r geom.Rect) {
 			l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
 				paint.Stop{Offset: 0, Color: opacity(black, 0)}, paint.Stop{Offset: 1, Color: opacity(black, 199)})
@@ -445,13 +453,13 @@ func (a *App) controls(c *ui.Context, p *playerState, mini bool) {
 		ui.Column(c, func() {
 			a.seekBar(c, p, false)
 			ui.Row(c, func() {
-				ic, name := lucide.Play, "播放"
+				ic, name := iconPlay, "播放"
 				if p.playing {
-					ic, name = lucide.Pause, "暂停"
+					ic, name = iconPause, "暂停"
 				}
 				a.playButton(c, ic, name, "toggle")
 				if p.movie.Category != "电影" {
-					a.playButton(c, lucide.SkipForward, "下一集", "next")
+					a.playButton(c, iconNext, "下一集", "next")
 				}
 				ui.RichText(c, ui.Span{Text: playbackTime(p.position) + " ", Color: opacity(white, 217)},
 					ui.Span{Text: "/ " + playbackTime(p.duration()), Color: opacity(white, 128)}).Size(12.5)
@@ -468,15 +476,15 @@ func (a *App) controls(c *ui.Context, p *playerState, mini bool) {
 				}
 				a.playerMenu(c, p, "speed", rateLabel, nil, []string{"3x", "2x", "1.5x", "1.25x", "1.0x", "0.75x", "0.5x"}, speed,
 					func(value string) { a.SetOption("默认倍速", value) })
-				a.playerMenu(c, p, "subtitles", "字幕与音轨", lucide.Captions, []string{"中英双语", "简体中文", "关闭字幕"}, a.option("字幕语言", "中英双语"),
+				a.playerMenu(c, p, "subtitles", "字幕与音轨", iconSubtitles, []string{"中英双语", "简体中文", "关闭字幕"}, a.option("字幕语言", "中英双语"),
 					func(value string) { a.SetOption("字幕语言", value) })
 				a.playerVolume(c, p)
-				a.playButton(c, lucide.PictureInPicture2, "迷你小窗", "mini")
-				if a.controlButton(c, lucide.PanelRight, "收起或展开侧栏", 34) {
+				a.playButton(c, iconMini, "迷你小窗", "mini")
+				if a.controlButton(c, iconSidebar, "收起或展开侧栏", 34) {
 					p.sideHidden = !p.sideHidden
 					c.Invalidate()
 				}
-				a.playButton(c, lucide.Maximize, "全屏", "fullscreen")
+				a.playButton(c, iconFullScreen, "全屏", "fullscreen")
 			}, layout.Middle(), layout.Gap(6))
 		}, layout.Abs(18, 40, 18, 12), layout.Gap(4))
 	})
@@ -516,8 +524,9 @@ func (a *App) seekBar(c *ui.Context, p *playerState, mini bool) {
 			return
 		}
 		skip := a.State.Skip[p.movie.Key]
-		if a.Preview {
-			skip.Intro, skip.Outro = 90, 135
+		if a.Preview && p.movie.Category == "本地" {
+			skip.Intro = int(p.duration() * .033)
+			skip.Outro = int(p.duration() * .05)
 		}
 		for _, marker := range []float64{float64(skip.Intro), p.duration() - float64(skip.Outro)} {
 			if marker > 0 && marker < p.duration() {
@@ -634,9 +643,9 @@ func (a *App) playerVolume(c *ui.Context, p *playerState) {
 	point, inside := c.Pointer()
 	show := inside && volume.Rect().Contains(point)
 	volume.Body(func() {
-		ic := lucide.Volume2
+		ic := iconVolume
 		if p.muted || p.volume == 0 {
-			ic = lucide.VolumeX
+			ic = iconMute
 		}
 		a.playButton(c, ic, "静音", "mute")
 		if show {
@@ -659,12 +668,12 @@ func (a *App) playButton(c *ui.Context, ic *icon.Icon, label, action string) {
 var danmakuColors = []theme.Color{white, hex(0xffd166), hex(0x7bdff2), hex(0xff8fa3), hex(0xb8f2a0)}
 
 func (a *App) danmakuBar(c *ui.Context, p *playerState) {
-	ui.Div(c, layout.Dir(layout.Row), layout.H(56), layout.Shrink(0), layout.Middle(), layout.PadVH(0, 18), layout.Gap(12)).
+	a.measuredBox(c, ".dmbar", layout.Dir(layout.Row), layout.H(56), layout.Shrink(0), layout.Middle(), layout.PadVH(0, 18), layout.Gap(12)).
 		Bg(hex(0x0d0e12)).Paint(func(l *paint.List, r geom.Rect) {
 		l.Fill(geom.R(r.X, r.Y, r.W, 1), geom.Radii{}, opacity(white, 15))
 	}).Body(func() {
 		ui.Row(c, func() {
-			ui.Icon(c, lucide.Flame).Size(18).Color(opacity(white, 140))
+			ui.Icon(c, iconFlame).Size(18).Color(opacity(white, 140))
 			if a.Preview {
 				label(c, "2,318", 12, white).Weight(text.Semibold).NoWrap()
 				viewers := fmt.Sprintf("条弹幕 · %.1f 万人在看", p.movie.Score*1.3)
@@ -677,17 +686,21 @@ func (a *App) danmakuBar(c *ui.Context, p *playerState) {
 			}
 		}, layout.Gap(8), layout.Middle())
 		protect := a.option("防挡字幕", "true") == "true"
-		if a.controlButton(c, nil, "防挡字幕", 34) {
+		protectColor := opacity(white, 165)
+		if protect {
+			protectColor = a.p.accent
+		}
+		if a.textButton(c, "防挡字幕", nil, 34, theme.Color{}, protectColor) {
 			a.SetOption("防挡字幕", strconv.FormatBool(!protect))
 		}
-		if a.controlButton(c, lucide.Settings, "弹幕设置", 34) {
+		if a.controlButton(c, iconSettings, "弹幕设置", 34) {
 			a.toggleMini()
 			a.Settings = "dm"
 			a.Navigate("settings")
 			c.Invalidate()
 		}
 		ui.Spacer(c)
-		ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.Middle(), layout.Grow(1), layout.MaxW(520), layout.PadSE(0, 14, 4)).
+		ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.Middle(), layout.W(520), layout.Shrink(1), layout.MinW(35), layout.PadSE(0, 14, 4)).
 			Radius(18).Bg(opacity(white, 18)).Border(1, opacity(white, 20)).Body(func() {
 			ui.Row(c, func() {
 				for i, color := range danmakuColors {
@@ -703,6 +716,7 @@ func (a *App) danmakuBar(c *ui.Context, p *playerState) {
 					}
 				}
 			}, layout.Gap(5))
+			ui.Gap(c, 8)
 			in := ui.Input(c, &p.message).Borderless().Placeholder("发个友善的弹幕见证当下").MaxLength(40).
 				A11yLabel("弹幕文字").Layout(layout.Grow(1), layout.MinW(35), layout.H(32))
 			submitted := in.Submitted()
@@ -726,9 +740,9 @@ func (a *App) playerSidebar(c *ui.Context, p *playerState) {
 	case "电影":
 		tabs[0].label = "播放"
 	}
-	ui.Div(c, layout.W(340), layout.Shrink(0), layout.Padding(geom.Insets{Left: 1})).Bg(hex(0x121318)).
+	a.measuredBox(c, ".pside", layout.W(340), layout.Shrink(0), layout.Padding(geom.Insets{Left: 1})).Bg(hex(0x121318)).
 		Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.X, r.Y, 1, r.H), geom.Radii{}, opacity(white, 15)) }).Body(func() {
-		ui.Row(c, func() {
+		a.observeBounds(".ptabs", ui.Row(c, func() {
 			for _, tab := range tabs {
 				b := ui.Div(c, layout.H(38), layout.Center(), layout.PadVH(0, 12))
 				col, weight := opacity(white, 140), text.Regular
@@ -742,14 +756,17 @@ func (a *App) playerSidebar(c *ui.Context, p *playerState) {
 				b.Body(func() { label(c, tab.label, 14, col).Weight(weight).NoWrap() })
 				if hit.Clicked {
 					p.tab = tab.id
+					if p.tab == "sources" {
+						p.sourceTipPosition = p.position
+					}
 					c.SetFocus(0)
 					c.Invalidate()
 				}
 			}
-		}, layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 16, Right: 16}))
+		}, layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 16, Right: 16})))
 		ui.Div(c, layout.H(1)).Bg(opacity(white, 15))
 		ui.Key(c, p.tab, func() {
-			ui.Scroll(c, func() {
+			a.observeBounds(".pbody", ui.Scroll(c, func() {
 				ui.Column(c, func() {
 					if p.tab != "sources" && p.movie.Category != "本地" {
 						a.playerHeading(c, p)
@@ -772,29 +789,50 @@ func (a *App) playerSidebar(c *ui.Context, p *playerState) {
 						a.movieInfo(c, p)
 					}
 				}, layout.Pad(16))
-			}, layout.Fill())
+			}, layout.Fill()).Box)
 		})
 	})
 }
 
 func (a *App) playerHeading(c *ui.Context, p *playerState) {
-	ui.Row(c, func() {
+	a.observeBounds(".pside .shead", ui.Row(c, func() {
 		a.art(c, p.movie, false, false, layout.Size(62, 84))
 		ui.Column(c, func() {
 			heading(c, p.movie.Title, 16, white).Ellipsis()
 			ui.RichText(c, ui.Span{Text: fmt.Sprintf("%.1f", p.movie.Score), Color: hex(0xffc857), Bold: true},
 				ui.Span{Text: " · " + movieMeta(p.movie), Color: opacity(white, 140)}).Size(12).
-				Layout(layout.Margin(geom.Insets{Top: 5}))
-			label(c, p.movie.Notes, 12, opacity(white, 140)).LineHeight(19.2).Ellipsis()
+				Layout(layout.H(19.2), layout.Margin(geom.Insets{Top: 5}))
+			status := episodeStatus(p.movie)
+			if _, total, ok := strings.Cut(p.movie.Notes, " / "); ok && strings.HasPrefix(status, "更新至第 ") {
+				status += " · 共 " + total
+			}
+			label(c, status, 12, opacity(white, 140)).LineHeight(18.2).Ellipsis()
 			ui.Row(c, func() {
 				follow := slices.ContainsFunc(a.State.Following, func(e store.Entry) bool { return e.Key == p.movie.Key })
-				if a.playerPill(c, lucide.Bookmark, "追剧", follow) {
+				if a.playerPill(c, iconBookmark, "追剧", follow) {
 					a.toggleFollow(p.movie)
+					c.Invalidate()
+				}
+				if a.playerPill(c, iconShare, "分享", false) {
+					a.sharePlayback(p)
 					c.Invalidate()
 				}
 			}, layout.Gap(6), layout.Margin(geom.Insets{Top: 8}))
 		}, layout.Fill())
-	}, layout.Gap(12), layout.Padding(geom.Insets{Bottom: 16}))
+	}, layout.Gap(12), layout.Margin(geom.Insets{Bottom: 16})))
+}
+
+func (a *App) sharePlayback(p *playerState) {
+	address := p.request().Address
+	if address == "" || a.Actions.Copy == nil {
+		a.Message("当前片源没有可分享的链接")
+		return
+	}
+	if err := a.Actions.Copy(address); err != nil {
+		a.Message("无法复制分享链接")
+		return
+	}
+	a.Message("已复制分享链接")
 }
 
 func (a *App) playerPill(c *ui.Context, ic *icon.Icon, title string, active bool) bool {
@@ -823,7 +861,6 @@ func (a *App) episodeOptions(c *ui.Context, p *playerState) {
 				a.SetOption("自动连播", strconv.FormatBool(value))
 			}
 		}, layout.H(42), layout.Middle())
-		a.playerOptionLine(c)
 		ui.Row(c, func() {
 			label(c, "跳过片头片尾", 13, opacity(white, 217)).NoWrap()
 			skip := a.State.Skip[p.movie.Key]
@@ -836,18 +873,39 @@ func (a *App) episodeOptions(c *ui.Context, p *playerState) {
 					p.tab = "skip"
 				}
 			}
-		}, layout.H(42), layout.Middle(), layout.Gap(6))
-		a.playerOptionLine(c)
+		}, layout.H(42), layout.Middle(), layout.Gap(6)).Paint(playerOptionBorder)
 		ui.Row(c, func() {
 			label(c, "定时关闭", 13, opacity(white, 217)).NoWrap()
 			ui.Spacer(c)
 			label(c, "不开启 ›", 11.5, opacity(white, 115)).NoWrap()
-		}, layout.H(42), layout.Middle())
+		}, layout.H(42), layout.Middle()).Paint(playerOptionBorder)
 	})
 }
 
-func (a *App) playerOptionLine(c *ui.Context) {
-	ui.Div(c, layout.H(1)).Bg(opacity(white, 13))
+func (a *App) localPlaybackOptions(c *ui.Context) {
+	ui.Div(c, layout.PadVH(4, 12), layout.Margin(geom.Insets{Top: 18})).Radius(12).Bg(opacity(white, 10)).Body(func() {
+		ui.Row(c, func() {
+			label(c, "播完自动播放下一个", 13, opacity(white, 217)).NoWrap()
+			ui.Spacer(c)
+			value := a.option("自动连播", "true") == "true"
+			if a.toggleSwitch(c, "播完自动播放下一个", &value, opacity(white, 64)) {
+				a.SetOption("自动连播", strconv.FormatBool(value))
+			}
+		}, layout.H(42), layout.Middle())
+		row := ui.Div(c, layout.Dir(layout.Row), layout.H(42), layout.Middle())
+		if buttonBox(row, "添加外挂字幕").Clicked {
+			a.Message("请选择外挂字幕文件")
+		}
+		row.Paint(playerOptionBorder).Body(func() {
+			label(c, "添加外挂字幕", 13, opacity(white, 217)).NoWrap()
+			ui.Spacer(c)
+			label(c, "选择文件 ›", 11.5, opacity(white, 115)).NoWrap()
+		})
+	})
+}
+
+func playerOptionBorder(l *paint.List, r geom.Rect) {
+	l.Fill(geom.R(r.X, r.Y, r.W, 1), geom.Radii{}, opacity(white, 13))
 }
 
 func (a *App) episodeList(c *ui.Context, p *playerState) {
@@ -858,6 +916,7 @@ func (a *App) episodeList(c *ui.Context, p *playerState) {
 	}
 	if p.movie.Category == "本地" {
 		a.localEpisodes(c, p)
+		a.localPlaybackOptions(c)
 		return
 	}
 	if p.movie.Category == "电影" {
@@ -893,7 +952,7 @@ func (a *App) episodeList(c *ui.Context, p *playerState) {
 			}
 		}
 		ui.Spacer(c)
-		if a.controlButton(c, lucide.ArrowLeftRight, "排序", 26) {
+		if a.controlButton(c, iconSwap, "排序", 26) {
 			p.descending = !p.descending
 			c.Invalidate()
 		}
@@ -981,12 +1040,12 @@ func (a *App) episodeButton(c *ui.Context, p *playerState, index int, caption st
 
 func (a *App) localEpisodes(c *ui.Context, p *playerState) {
 	ui.Row(c, func() {
-		ui.Icon(c, lucide.Folder).Size(14).Color(opacity(white, 115))
+		ui.Icon(c, iconFolder).Size(14).Color(opacity(white, 115))
 		folder := a.LocalFolder
 		if folder == "" && p.request().Address != "" {
 			folder = filepath.Dir(p.request().Address)
 		}
-		label(c, folder, 11.5, opacity(white, 115)).Code().Ellipsis()
+		label(c, folder, 11.5, opacity(white, 115)).FontFamily("Menlo, monospace").Ellipsis()
 	}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Bottom: 10}))
 	for i, e := range p.episodes() {
 		ui.Key(c, i, func() {
@@ -1019,7 +1078,7 @@ func (a *App) localEpisodes(c *ui.Context, p *playerState) {
 						} else if movie.Progress > 0 {
 							details += fmt.Sprintf(" · 看到 %.0f%%", movie.Progress*100)
 						}
-						label(c, details, 11, opacity(white, 115)).Ellipsis()
+						label(c, details, 11, opacity(white, 115)).LineHeight(15).Ellipsis()
 					}
 				}, layout.Fill(), layout.Gap(4))
 			})
@@ -1070,12 +1129,19 @@ func (a *App) routeList(c *ui.Context, p *playerState) {
 		label(c, "暂无可用线路", 13, opacity(white, 140))
 		return
 	}
+	ending := " 接着播。"
+	if a.Preview {
+		ending = " 接着\n播。"
+	}
 	ui.Row(c, func() {
-		ui.Icon(c, lucide.Info).Size(18).Color(opacity(white, 102))
-		label(c, fmt.Sprintf("同名影片已从 %d 个来源合并。切换后从 %s 接着播。", len(groups), playbackTime(p.position)),
-			11.5, opacity(white, 102)).LineHeight(18.4)
+		ui.Icon(c, iconInfo).Size(18).Color(opacity(white, 102))
+		ui.RichText(c,
+			ui.Span{Text: fmt.Sprintf("同名影片已从 %d 个来源合并。切换后从 ", len(groups)), Color: opacity(white, 102)},
+			ui.Span{Text: playbackTime(p.sourceTipPosition), Color: white, Bold: true},
+			ui.Span{Text: ending, Color: opacity(white, 102)}).
+			Size(11.5).Layout(layout.Fill(), layout.H(36.8))
 	}, layout.Gap(6), layout.Padding(geom.Insets{Top: 4, Left: 2, Right: 2, Bottom: 12}))
-	for _, source := range groups {
+	for sourceIndex, source := range groups {
 		ui.Key(c, source.name, func() {
 			active := slices.Contains(source.routes, p.route)
 			box := ui.Div(c, layout.Margin(geom.Insets{Bottom: 10}), layout.Pad(1)).Radius(12).Bg(opacity(white, 10))
@@ -1084,6 +1150,7 @@ func (a *App) routeList(c *ui.Context, p *playerState) {
 			}
 			selectRoute := func(index int) {
 				a.selectRoute(index)
+				p.sourceTipPosition = p.position
 				c.SetFocus(0)
 				c.Invalidate()
 			}
@@ -1097,12 +1164,15 @@ func (a *App) routeList(c *ui.Context, p *playerState) {
 						}
 					})
 					ui.Column(c, func() {
-						heading(c, source.name, 13.5, white).Ellipsis()
+						heading(c, source.name, 13.5, white).LineHeight(19).Ellipsis()
 						details := fmt.Sprintf("%d 条线路", len(source.routes))
 						if source.quality != "" {
 							details = source.quality + " · " + details
 						}
-						label(c, details, 11, opacity(white, 115)).Ellipsis()
+						if a.Preview && sourceIndex == 0 {
+							details += " · 上次播放成功"
+						}
+						label(c, details, 11, opacity(white, 115)).LineHeight(15).Ellipsis()
 					}, layout.Fill(), layout.Gap(2))
 					if source.latency > 0 {
 						color := hex(0x3fd69b)
@@ -1111,8 +1181,13 @@ func (a *App) routeList(c *ui.Context, p *playerState) {
 						} else if source.latency >= 200 {
 							color = hex(0xffc14d)
 						}
-						ui.Div(c, layout.Size(7, 7)).Radius(3.5).Bg(color)
-						label(c, fmt.Sprintf("%d ms", source.latency), 11, color).Weight(text.Semibold).NoWrap()
+						ui.Row(c, func() {
+							dot := ui.Div(c, layout.Size(7, 7)).Radius(3.5).Bg(color)
+							if source.latency < 200 {
+								dot.Shadow([]paint.Shadow{{Blur: 6, Color: color}})
+							}
+							label(c, fmt.Sprintf("%d ms", source.latency), 11, color).Weight(text.Semibold).NoWrap()
+						}, layout.Gap(5), layout.Middle())
 					}
 				})
 				if hit.Clicked {
@@ -1141,6 +1216,24 @@ func (a *App) routeList(c *ui.Context, p *playerState) {
 			})
 		})
 	}
+	ui.Gap(c, 4)
+	retest := ui.Div(c, layout.Dir(layout.Row), layout.H(32), layout.Center(), layout.Gap(6)).
+		Radius(16).Bg(opacity(white, 18))
+	hit := buttonBox(retest, "重新测速")
+	if hit.Hovered || hit.FocusVisible {
+		retest.Bg(opacity(white, 31))
+	}
+	retest.Body(func() {
+		ui.Icon(c, iconRefresh).Size(18).Color(white)
+		label(c, "重新测速", 12.5, white).Weight(text.Semibold).NoWrap()
+	})
+	if hit.Clicked {
+		if a.Actions.Reload != nil {
+			a.Actions.Reload()
+		}
+		a.Message("正在重新测速…")
+		c.Invalidate()
+	}
 }
 
 func (a *App) movieInfo(c *ui.Context, p *playerState) {
@@ -1168,14 +1261,14 @@ func (a *App) movieInfo(c *ui.Context, p *playerState) {
 	if a.Preview {
 		fields = [][2]string{{"主演", p.movie.Cast}, {"导演", "林望舒"}, {"来源", "豆瓣 · 片库合并"}}
 	}
-	a.playerDetails(c, 48, fields)
+	a.playerDetails(c, 48, fields, false)
 	if p.tab == "info" {
 		movies := slices.DeleteFunc(a.inCategory(p.movie.Category), func(m Movie) bool { return m.Key == p.movie.Key })
 		a.relatedMovies(c, movies[:min(6, len(movies))])
 	}
 	skip := a.State.Skip[p.movie.Key]
 	a.row(c, "片头 / 片尾", fmt.Sprintf("%d 秒 / %d 秒", skip.Intro, skip.Outro), func() {
-		if a.action(c, "设置", lucide.Settings, false) {
+		if a.action(c, "设置", iconSettings, false) {
 			p.tab = "skip"
 			c.Invalidate()
 		}
@@ -1204,10 +1297,12 @@ func (a *App) relatedMovies(c *ui.Context, movies []Movie) {
 	if len(movies) == 0 {
 		return
 	}
-	heading(c, "相关推荐", 15, white).Layout(layout.Margin(geom.Insets{Top: 20, Bottom: 10}))
+	h := heading(c, "相关推荐", 15, white).LineHeight(21).
+		Layout(layout.Margin(geom.Insets{Top: 0, Bottom: 9}))
+	a.observeID(".sech", h.ID())
 	const columns = 3
 	widths := [columns]float32{95.5, 95.5, 95.5}
-	style := c.TextStyle(11.5, text.Regular)
+	style := c.TextStyle(11.75, text.Regular)
 	for index, movie := range movies {
 		widths[index%columns] = max(widths[index%columns], text.Width(movie.Description, style))
 	}
@@ -1220,15 +1315,27 @@ func (a *App) relatedMovies(c *ui.Context, movies []Movie) {
 	}
 }
 
-func (a *App) playerDetails(c *ui.Context, firstWidth float32, fields [][2]string) {
+func (a *App) playerDetails(c *ui.Context, firstWidth float32, fields [][2]string, local bool) {
 	ui.Column(c, func() {
 		for _, field := range fields {
 			if field[1] == "" {
 				continue
 			}
 			ui.Row(c, func() {
-				label(c, field[0], 12.5, opacity(white, 102)).NoWrap().Layout(layout.W(firstWidth))
-				label(c, field[1], 12.5, opacity(white, 217)).Layout(layout.Fill())
+				title := label(c, field[0], 12.5, opacity(white, 102)).NoWrap().Layout(layout.W(firstWidth))
+				value := label(c, field[1], 12.5, opacity(white, 217)).Layout(layout.Fill())
+				if local {
+					title.LineHeight(20)
+					value.LineHeight(20)
+					switch field[0] {
+					case "文件名":
+						value.FontFamily("Menlo, monospace").Color(white)
+					case "位置":
+						value.FontFamily("Menlo, monospace").Color(opacity(white, 179))
+					case "解码":
+						value.Color(hex(0x3fd69b))
+					}
+				}
 			}, layout.Gap(10))
 		}
 	}, layout.Gap(8), layout.Margin(geom.Insets{Top: 14, Bottom: 18}))
@@ -1244,21 +1351,25 @@ func (a *App) localFileInfo(c *ui.Context, p *playerState) {
 			{"音频", "E-AC3 5.1 · 国语\nAAC 2.0 · 英语"}, {"字幕", "内嵌：简体中文、英文\n外挂：同名 .ass（已自动加载）"},
 		}
 	}
-	a.playerDetails(c, 56, fields)
+	a.playerDetails(c, 56, fields, true)
 	if a.Preview {
 		ui.Row(c, func() {
-			if a.playerPill(c, lucide.Folder, "在访达中显示", false) {
+			if a.styledAction(c, "在访达中显示", iconFolder, glassButton, false, false) {
 				a.Message("已在访达中显示")
 			}
-			if a.playerPill(c, lucide.Captions, "在线匹配字幕", false) {
+			if a.styledAction(c, "在线匹配字幕", iconSubtitles, glassButton, false, false) {
 				a.Message("正在在线匹配字幕…")
 			}
 		}, layout.Gap(8))
 	}
 }
 
+func miniRect(size geom.Size) geom.Rect {
+	return geom.R(size.W-442, size.H-258, 420, 236)
+}
+
 func (a *App) mini(c *ui.Context, p *playerState) {
-	box := ui.Div(c, layout.Abs(layout.Unset, layout.Unset, 22, 22), layout.Size(420, 236), layout.Dir(layout.Stack)).
+	box := a.observeBounds(".vid", a.measuredBox(c, ".player.mini", layout.Abs(layout.Unset, layout.Unset, 22, 22), layout.Size(420, 236), layout.Dir(layout.Stack))).
 		Bg(stage).Radius(14).Clip().Shadow([]paint.Shadow{{Y: 24, Blur: 60, Color: opacity(black, 153)}, {Spread: 1, Color: opacity(white, 31)}})
 	point, inside := c.Pointer()
 	hover := inside && box.Rect().Contains(point)
@@ -1276,14 +1387,15 @@ func (a *App) mini(c *ui.Context, p *playerState) {
 		} else {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() { heading(c, p.movie.Title, 18, opacity(white, 160)) })
 		}
-		a.controls(c, p, true)
+		a.measuredBox(c, ".pbot", layout.Abs(0, layout.Unset, 0, 0), layout.H(6), layout.Dir(layout.Stack)).
+			Body(func() { a.controls(c, p, true) })
 		if !hover {
 			return
 		}
 		ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 102)).Body(func() {
-			ic := lucide.Play
+			ic := iconPlay
 			if p.playing {
-				ic = lucide.Pause
+				ic = iconPause
 			}
 			if miniButton(c, ic, "播放 / 暂停", 44) {
 				a.Shortcut("toggle")
@@ -1293,12 +1405,12 @@ func (a *App) mini(c *ui.Context, p *playerState) {
 		label(c, p.movie.Title+" · "+p.episodeName(), 12, white).Align(ui.AlignCenter).Weight(text.Semibold).Ellipsis().
 			Layout(layout.Abs(48, 14, 48, layout.Unset))
 		ui.Row(c, func() {
-			if miniButton(c, lucide.Maximize, "恢复播放页", 30) {
+			if miniButton(c, iconFullScreen, "恢复播放页", 30) {
 				a.toggleMini()
 				c.Invalidate()
 			}
 			ui.Spacer(c)
-			if miniButton(c, lucide.X, "关闭小窗", 30) {
+			if miniButton(c, iconClose, "关闭小窗", 30) {
 				a.ClosePlayer()
 				c.Invalidate()
 			}
@@ -1321,14 +1433,14 @@ func miniButton(c *ui.Context, ic *icon.Icon, name string, size float32) bool {
 }
 
 func (a *App) failure(c *ui.Context, p *playerState) {
-	veil := ui.Div(c, fillBounds(), layout.Center(), layout.Gap(8)).Paint(func(l *paint.List, r geom.Rect) {
+	veil := a.measuredBox(c, ".pfail", fillBounds(), layout.Center(), layout.Gap(8)).Paint(func(l *paint.List, r geom.Rect) {
 		l.BackdropBlur(r, geom.Radii{}, 12)
 		l.Fill(r, geom.Radii{}, opacity(stage, 199))
 	})
 	veil.Interact(input.CursorDefault)
 	veil.Body(func() {
 		ui.Div(c, layout.Size(56, 56), layout.Center(), layout.Margin(geom.Insets{Bottom: 8})).
-			Radius(28).Bg(opacity(hex(0xff6b6b), 38)).Body(func() { ui.Icon(c, lucide.TriangleAlert).Size(28).Color(hex(0xff6b6b)) })
+			Radius(28).Bg(opacity(hex(0xff6b6b), 38)).Body(func() { ui.Icon(c, iconAlert).Size(28).Color(hex(0xff6b6b)) })
 		title := "片源响应超时"
 		if p.route < len(p.movie.Routes) && p.movie.Routes[p.route].Site != "" {
 			title = p.movie.Routes[p.route].Site + " 响应超时"
@@ -1336,7 +1448,7 @@ func (a *App) failure(c *ui.Context, p *playerState) {
 		heading(c, title, 17, white)
 		label(c, "已等待 30 秒仍没有画面，可能是线路失效或网络较慢", 13, opacity(white, 153))
 		ui.Row(c, func() {
-			if a.styledAction(c, "重试", lucide.RefreshCw, glassButton, false, false) {
+			if a.styledAction(c, "重试", iconRefresh, glassButton, false, false) {
 				p.failed, p.playing = false, true
 				c.Invalidate()
 			}
@@ -1345,7 +1457,7 @@ func (a *App) failure(c *ui.Context, p *playerState) {
 			if a.Preview && len(p.movie.Routes) > 1 {
 				next, caption = 0, "换到 "+p.movie.Routes[0].Site+"（86 ms）"
 			}
-			if len(p.movie.Routes) > 1 && a.action(c, caption, lucide.ArrowLeftRight, true) {
+			if len(p.movie.Routes) > 1 && a.action(c, caption, iconSwap, true) {
 				a.selectRoute(next)
 				p.playing = true
 				c.Invalidate()

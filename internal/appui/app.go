@@ -13,7 +13,6 @@ import (
 	"github.com/tangoui/tango/ui/a11y"
 	"github.com/tangoui/tango/ui/geom"
 	"github.com/tangoui/tango/ui/icon"
-	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/input"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
@@ -58,6 +57,7 @@ type PlayerSurface interface {
 }
 
 type Actions struct {
+	Copy         func(value string) error
 	Channel      func(string)
 	ClearImages  func()
 	Keys         func()
@@ -106,7 +106,9 @@ type App struct {
 	Toast                                                       string
 	Player                                                      *playerState
 
-	previewArt                      func(Movie, bool, bool) image.Image
+	previewArt                      func(Movie, posterVariant) image.Image
+	hiddenContinue                  map[string]bool
+	visualBounds                    func(string, ui.ID)
 	settingsJump, keyword           string
 	settingsScrolled                bool
 	p                               palette
@@ -266,7 +268,16 @@ func (a *App) Draw(c *ui.Context) {
 							return
 						}
 						ui.Scroll(c, func() {
-							page := ui.Div(c, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40}))
+							if a.Page == "welcome" {
+								a.welcome(c)
+								return
+							}
+							bottom := float32(40)
+							switch a.Page {
+							case "live":
+								bottom = 22
+							}
+							page := a.measuredBox(c, ".page", layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: bottom}))
 							motion := c.AnimFrom(page.ID(), "open", 0, 1, pageTransition)
 							page.Opacity(motion).Transform(geom.Translate(0, 6*(1-motion))).Body(func() { a.renderPage(c) })
 						}, layout.Fill())
@@ -277,6 +288,7 @@ func (a *App) Draw(c *ui.Context) {
 		if a.Player != nil {
 			a.player(c)
 		}
+		a.closedOverlayFrames(c)
 	}, layout.Fill()).Bg(a.p.bg)
 	if a.Notifications {
 		a.notificationPanel(c)
@@ -307,16 +319,16 @@ type navItem struct {
 }
 
 var nav = []navItem{
-	{"home", "精选", lucide.House}, {"剧集", "电视剧", lucide.Tv},
-	{"电影", "电影", lucide.Film}, {"综艺", "综艺", lucide.Mic},
-	{"动漫", "动漫", lucide.Sparkles}, {"纪录片", "纪录片", lucide.Globe},
-	{"短剧", "短剧", lucide.Zap}, {"", "我的", nil}, {"live", "直播", lucide.Radio},
-	{"follow", "追剧", lucide.Bookmark}, {"history", "观看历史", lucide.Clock},
+	{"home", "精选", iconHome}, {"剧集", "电视剧", iconTV},
+	{"电影", "电影", iconFilm}, {"综艺", "综艺", iconMic},
+	{"动漫", "动漫", iconSparkles}, {"纪录片", "纪录片", iconGlobe},
+	{"短剧", "短剧", iconBolt}, {"", "我的", nil}, {"live", "直播", iconLive},
+	{"follow", "追剧", iconBookmark}, {"history", "观看历史", iconClock},
 }
 
 var navFoot = []navItem{
-	{"sources", "片源管理", lucide.Database}, {"local", "本地视频", lucide.Folder},
-	{"settings", "设置", lucide.Settings},
+	{"sources", "片源管理", iconDatabase}, {"local", "本地视频", iconFolder},
+	{"settings", "设置", iconSettings},
 }
 
 func fillBounds() layout.Option { return layout.Abs(0, 0, 0, 0) }
@@ -377,7 +389,7 @@ func (a *App) styledAction(c *ui.Context, s string, ic *icon.Icon, kind actionKi
 	if large {
 		height, padding, font = 42, 22, 14
 	}
-	if ic == lucide.Plus && !large {
+	if ic == iconPlus && !large {
 		iconSize = 15
 	}
 	col, bg := a.p.text, a.p.hover
@@ -462,7 +474,7 @@ func (a *App) navRow(c *ui.Context, item navItem) {
 		return
 	}
 	ui.Key(c, item.page, func() {
-		row := ui.Div(c, layout.Dir(layout.Row), layout.H(38), layout.Middle(), layout.Gap(11), layout.PadVH(0, 12)).Radius(10)
+		row := a.measuredBox(c, ".nav button", layout.Dir(layout.Row), layout.H(38), layout.Middle(), layout.Gap(11), layout.PadVH(0, 12)).Radius(10)
 		col, weight := a.p.muted, text.Regular
 		interaction := buttonBox(row, item.title)
 		if a.Page == item.page {
@@ -491,20 +503,20 @@ func (a *App) navRow(c *ui.Context, item navItem) {
 }
 
 func (a *App) sidebar(c *ui.Context) {
-	ui.Div(c, layout.W(sideWidth), layout.Shrink(0), layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 12, Right: 13, Bottom: 12})).
+	a.measuredBox(c, ".side", layout.W(sideWidth), layout.Shrink(0), layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 12, Right: 13, Bottom: 12})).
 		Bg(a.p.side).Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.Right()-1, r.Y, 1, r.H), geom.Radii{}, a.p.line) }).Body(func() {
 		if a.Preview {
 			ui.Row(c, func() { windowLights(c) }, layout.H(30), layout.Gap(8), layout.Padding(geom.Insets{Top: 2, Left: 4}))
 		} else {
 			ui.Gap(c, 30)
 		}
-		ui.Row(c, func() {
+		a.observeBounds(".brand", ui.Row(c, func() {
 			a.mark(c, 30, 9)
 			ui.Column(c, func() {
-				heading(c, "影匣", 17, a.p.text).LineHeight(23)
-				label(c, "YINGXIA", 10, a.p.subtle).LineHeight(13).Layout(layout.Margin(geom.Insets{Top: 1}))
+				heading(c, "影匣", 17, a.p.text).LetterSpacing(2).LineHeight(23)
+				label(c, "YINGXIA", 10, a.p.subtle).LetterSpacing(1).LineHeight(13).Layout(layout.Margin(geom.Insets{Top: 1}))
 			})
-		}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Left: 8, Bottom: 16}))
+		}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Left: 8, Bottom: 16})))
 		for _, item := range nav {
 			a.navRow(c, item)
 		}
@@ -522,7 +534,7 @@ func windowLights(c *ui.Context) {
 }
 
 func (a *App) top(c *ui.Context) {
-	bar := ui.Div(c, layout.Dir(layout.Row), layout.H(topHeight), layout.PadVH(0, pageInset), layout.Middle(), layout.Gap(8), layout.Shrink(0))
+	bar := a.measuredBox(c, ".top", layout.Dir(layout.Row), layout.H(topHeight), layout.PadVH(0, pageInset), layout.Middle(), layout.Gap(8), layout.Shrink(0))
 	if a.Page == "settings" && a.settingsScrolled {
 		bar.Paint(func(l *paint.List, r geom.Rect) {
 			l.Fill(geom.R(r.X, r.Bottom()-1, r.W, 1), geom.Radii{}, a.p.line)
@@ -530,24 +542,24 @@ func (a *App) top(c *ui.Context) {
 	}
 	bar.Body(func() {
 		ui.Row(c, func() {
-			if a.iconButton(c, lucide.ArrowLeft, "上一页", 30, a.p.muted) {
+			if a.iconButton(c, iconLeft, "上一页", 30, a.p.muted) {
 				a.move(true)
 			}
-			if a.iconButton(c, lucide.ArrowRight, "下一页", 30, a.p.muted) {
+			if a.iconButton(c, iconRight, "下一页", 30, a.p.muted) {
 				a.move(false)
 			}
-			if a.iconButton(c, lucide.RefreshCw, "刷新", 30, a.p.muted) && a.Actions.Reload != nil {
+			if a.iconButton(c, iconRefresh, "刷新", 30, a.p.muted) && a.Actions.Reload != nil {
 				a.Actions.Reload()
 			}
 		}, layout.Gap(4))
 		ui.Spacer(c)
-		bar := ui.Div(c, layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 14, 6), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
+		bar := a.measuredBox(c, ".search", layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 14, 6), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
 		hit := buttonBox(bar, "搜索影片、演员、类型")
 		if hit.Hovered || hit.FocusVisible {
 			bar.Border(1, a.p.border)
 		}
 		bar.Body(func() {
-			ui.Icon(c, lucide.Search).Size(18).Color(a.p.subtle)
+			ui.Icon(c, iconSearch).Size(18).Color(a.p.subtle)
 			hint := "长安夜行录"
 			if len(a.Recommended) > 0 {
 				hint = a.Recommended[a.hero%len(a.Recommended)].Title
@@ -563,7 +575,7 @@ func (a *App) top(c *ui.Context) {
 			c.Invalidate()
 		}
 		ui.Spacer(c)
-		if a.iconButton(c, lucide.Folder, "本地视频", 34, a.p.muted) {
+		if a.iconButton(c, iconFolder, "本地视频", 34, a.p.muted) {
 			a.Navigate("local")
 		}
 		bell := ui.Div(c, layout.Size(34, 34), layout.Dir(layout.Stack)).Radius(10)
@@ -572,7 +584,7 @@ func (a *App) top(c *ui.Context) {
 			bell.Bg(a.p.hover)
 		}
 		bell.Body(func() {
-			ui.Div(c, fillBounds(), layout.Center()).Body(func() { ui.Icon(c, lucide.Bell).Size(18).Color(a.p.muted) })
+			ui.Div(c, fillBounds(), layout.Center()).Body(func() { ui.Icon(c, iconBell).Size(18).Color(a.p.muted) })
 			if a.Unread {
 				ui.Div(c, layout.Abs(layout.Unset, 7, 7, layout.Unset), layout.Size(7, 7)).Radius(4).Bg(hex(0xff4d4f))
 			}
@@ -581,7 +593,7 @@ func (a *App) top(c *ui.Context) {
 			a.Notifications = !a.Notifications
 			c.Invalidate()
 		}
-		if a.action(c, "导入片源", lucide.Plus, true) {
+		if a.action(c, "导入片源", iconPlus, true) {
 			a.openModal("import")
 			c.Invalidate()
 		}
@@ -596,7 +608,7 @@ func (a *App) keyCap(c *ui.Context, key string) {
 
 func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
 	ui.Row(c, func() {
-		heading(c, title, 24, a.p.text).Weight(text.Weight(800)).LineHeight(33).NoWrap()
+		heading(c, title, 24, a.p.text).LetterSpacing(1).Weight(text.Weight(800)).LineHeight(33).NoWrap()
 		if sub != "" {
 			label(c, sub, 13, a.p.subtle).Ellipsis().Layout(layout.Shrink(1))
 		}

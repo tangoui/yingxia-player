@@ -13,6 +13,7 @@ import (
 
 	"github.com/tangoui/tango"
 	"github.com/tangoui/tango/service/paths"
+	"github.com/tangoui/tango/sys/clipboard"
 	"github.com/tangoui/tango/sys/dialog"
 	"github.com/tangoui/tango/sys/menu"
 	systemtheme "github.com/tangoui/tango/sys/theme"
@@ -48,6 +49,7 @@ func main() {
 			log.Fatal(err)
 		}
 		service := newCatalogue(view, runner.Post)
+		view.Actions.Copy = func(value string) error { return clipboard.WriteText(app, value) }
 		view.Actions.Pin = func() {
 			appearance := surface.Appearance()
 			appearance.AlwaysOnTop = !appearance.AlwaysOnTop

@@ -80,6 +80,8 @@ func TangoTheme(light bool, accent string) *theme.Theme {
 	t.Text, t.TextHeading, t.TextSecondary, t.TextTertiary, t.TextQuaternary = p.text, p.text, p.muted, p.subtle, p.subtle
 	t.Border, t.BorderSecondary, t.TextOnPrimary = p.border, p.line, p.ink
 	return t.Override(theme.Components{
+		Select: theme.SelectToken{SelectorBg: p.field, ControlRadius: 9, ContentColor: p.text, OptionFontSize: 12.5,
+			ActiveBorderColor: p.accent, HoverBorderColor: p.border},
 		Slider: theme.SliderToken{
 			RailSize: 4, RailBg: p.border, RailHoverBg: p.border,
 			TrackBg: p.accent, TrackHoverBg: p.accent,

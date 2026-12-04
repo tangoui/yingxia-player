@@ -1,9 +1,12 @@
 package appui
 
 import (
+	"bytes"
+	_ "embed"
 	"fmt"
 	"hash/fnv"
 	"image"
+	"image/png"
 	"math"
 	"slices"
 	"strconv"
@@ -12,9 +15,7 @@ import (
 	"yingxia/internal/store"
 
 	"github.com/tangoui/tango/ui"
-	"github.com/tangoui/tango/ui/a11y"
 	"github.com/tangoui/tango/ui/geom"
-	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
 	"github.com/tangoui/tango/ui/text"
@@ -61,15 +62,36 @@ func movieMeta(m Movie) string {
 	return strings.Join(parts, " · ")
 }
 
+func episodeStatus(m Movie) string {
+	if m.Category == "电影" {
+		return m.Notes
+	}
+	current, total, ok := strings.Cut(m.Notes, " / ")
+	if !ok || !strings.HasPrefix(current, "更新至 ") {
+		return m.Notes
+	}
+	count := strings.TrimPrefix(current, "更新至 ")
+	if count == strings.TrimSuffix(total, " 集") {
+		return "全 " + total
+	}
+	return "更新至第 " + count + " 集"
+}
+
 func (a *App) section(c *ui.Context, title, sub string, tools func()) {
-	ui.Row(c, func() {
-		heading(c, title, 18, a.p.text)
+	ui.Gap(c, 30)
+	height := float32(25)
+	if title == "热播剧集" || title == "院线电影" || title == "综艺 · 动漫" {
+		height = 28
+	}
+	a.observeBounds(".sech", ui.Row(c, func() {
+		heading(c, title, 18, a.p.text).LetterSpacing(.5).LineHeight(25)
 		label(c, sub, 12, a.p.subtle)
 		ui.Spacer(c)
 		if tools != nil {
 			tools()
 		}
-	}, layout.Gap(12), layout.Middle(), layout.MinH(69), layout.Padding(geom.Insets{Top: 30, Bottom: 14}))
+	}, layout.Gap(12), layout.Middle(), layout.H(height)))
+	ui.Gap(c, 14)
 }
 
 func (a *App) home(c *ui.Context) {
@@ -88,7 +110,7 @@ func (a *App) home(c *ui.Context) {
 		}
 		ui.Div(c, layout.H(360), layout.Center(), layout.Gap(14)).Radius(16).Bg(a.p.panel).Body(func() {
 			heading(c, "从你的片源发现影片", 24, a.p.text)
-			if a.action(c, "导入片源", lucide.Plus, true) {
+			if a.action(c, "导入片源", iconPlus, true) {
 				a.openModal("import")
 				c.Invalidate()
 			}
@@ -99,6 +121,9 @@ func (a *App) home(c *ui.Context) {
 	if len(a.State.History) > 0 {
 		var continued []Movie
 		for index, e := range a.State.History {
+			if a.hiddenContinue[e.Key] {
+				continue
+			}
 			movie := a.movieForEntry(e)
 			if a.Preview && index < 4 {
 				position := []string{"31:04", "7:40", "1:43:12", "9:30"}[index]
@@ -168,7 +193,7 @@ func (a *App) ranking(c *ui.Context) {
 						color = []theme.Color{hex(0xff4d4f), hex(0xff8a3d), hex(0xffbf3c)}[index]
 					}
 					label(c, strconv.Itoa(index+1), 20, color).Weight(text.Weight(900)).Italic().Align(ui.AlignCenter).Layout(layout.W(22))
-					a.art(c, m, false, false, layout.Size(40, 54))
+					a.artVariant(c, m, posterVariant{noFigure: true}, layout.Size(40, 54))
 					ui.Column(c, func() {
 						label(c, m.Title, 13, a.p.text).Weight(text.Semibold).Ellipsis()
 						label(c, m.Category+" · "+strings.Split(m.Tags, " · ")[0], 11, a.p.subtle).Ellipsis()
@@ -190,7 +215,7 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 		a.heroAt = c.Now().Add(heroPeriod)
 	}
 	m := movies[a.hero]
-	hero := ui.Div(c, layout.H(360), layout.Dir(layout.Stack)).Radius(16).Clip()
+	hero := a.measuredBox(c, ".hero", layout.H(360), layout.Dir(layout.Stack)).Radius(16).Clip()
 	hover := hero.Hovered()
 	if hover && a.heroPausedAt.IsZero() {
 		a.heroPausedAt = c.Now()
@@ -215,7 +240,9 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 			slide := ui.Div(c, fillBounds(), layout.Dir(layout.Stack))
 			motion := c.AnimFrom(slide.ID(), "fade", 0, 1, 700*time.Millisecond)
 			scale := c.AnimFrom(slide.ID(), "scale", 1.04, 1, heroPeriod)
-			slide.Scale(scale).Opacity(motion).Body(func() { a.art(c, m, true, false, fillBounds()) })
+			slide.Scale(scale).Opacity(motion).Body(func() {
+				a.artVariant(c, m, posterVariant{landscape: true, seed: 5, hero: true}, fillBounds())
+			})
 		})
 		ui.Div(c, fillBounds()).Paint(func(l *paint.List, r geom.Rect) {
 			l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
@@ -224,46 +251,52 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 			l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Bottom()), geom.Pt(r.X, r.Y),
 				paint.Stop{Offset: 0, Color: opacity(veil, 179)}, paint.Stop{Offset: .4, Color: opacity(veil, 0)})
 		})
-		ui.Column(c, func() {
+		a.observeBounds(".hero .info", ui.Column(c, func() {
 			ui.Row(c, func() {
 				ribbon := "全网高分"
-				if strings.Contains(m.Notes, "更新") {
+				if !strings.HasPrefix(episodeStatus(m), "全 ") && strings.Contains(m.Notes, "更新") {
 					ribbon = "独家热播"
 				}
 				a.heroPill(c, ribbon, true)
 				a.heroPill(c, m.Category, false)
 				label(c, m.Tags, 12, opacity(white, 191)).NoWrap().Ellipsis()
 			}, layout.Gap(8), layout.Middle(), layout.Margin(geom.Insets{Bottom: 14}))
-			ui.Div(c, layout.H(50.6)).Paint(func(l *paint.List, r geom.Rect) {
-				serifTitle(l, r, m.Title, 46, 6, false)
-			}).A11y(func(node *a11y.Node) { node.Role, node.Name, node.Level = a11y.RoleHeading, m.Title, 1 })
+			ui.Title(c, m.Title, 1).Size(46).LineHeight(50.6).LetterSpacing(6).
+				FontFamily(posterFont).Color(white).Weight(text.Weight(900)).NoWrap().
+				Shadows(ui.TextShadow{Y: 4, Blur: 30, Color: opacity(black, 128)})
 			ui.Row(c, func() {
 				if m.Score > 0 {
-					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857))
+					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857)).LineHeight(18).NoWrap()
 				}
-				label(c, strings.Trim(m.Year+" · "+m.Area+" · "+m.Notes, " ·"), 13, opacity(white, 204)).Ellipsis()
-			}, layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Top: 12, Bottom: 10}))
+				for _, item := range []string{m.Year, "·", m.Area, "·", episodeStatus(m)} {
+					label(c, item, 13, opacity(white, 204)).LineHeight(18).NoWrap()
+				}
+			}, layout.H(18), layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Top: 12, Bottom: 10}))
+			descriptionStyle := c.TextStyle(13, text.Regular)
+			descriptionStyle.LineHeight = 22.75
+			descriptionLayout := text.Measure(m.Description, descriptionStyle, text.Options{MaxWidth: infoWidth, MaxLines: 2})
 			label(c, m.Description, 13, opacity(white, 184)).Lines(2).LineHeight(22.75).
-				Layout(layout.Margin(geom.Insets{Bottom: 22}))
+				Layout(layout.H(descriptionLayout.H), layout.Margin(geom.Insets{Bottom: 22}))
 			ui.Row(c, func() {
-				if a.styledAction(c, "立即播放", lucide.Play, primaryButton, true, false) {
+				if a.styledAction(c, "立即播放", iconPlay, primaryButton, true, false) {
 					a.OpenMovie(m)
 					c.Invalidate()
 				}
-				if a.styledAction(c, "追剧", lucide.Plus, glassButton, true, false) {
+				if a.styledAction(c, "追剧", iconPlus, glassButton, true, false) {
 					a.toggleFollow(m)
 					c.Invalidate()
 				}
 			}, layout.Gap(10))
-		}, layout.Abs(40, layout.Unset, layout.Unset, 44), layout.W(infoWidth))
+		}, layout.Abs(0, 0, layout.Unset, 0), layout.W(infoWidth+80),
+			layout.Padding(geom.Insets{Top: 44, Right: 40, Bottom: 44, Left: 40}), layout.JustifyContent(layout.JustifyEnd)))
 		if c.Size().W >= 880 {
 			ui.Div(c, layout.Abs(layout.Unset, 0, 0, 0), layout.W(250)).Paint(func(l *paint.List, r geom.Rect) {
 				l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
 					paint.Stop{Offset: 0, Color: opacity(veil, 0)}, paint.Stop{Offset: .3, Color: opacity(veil, 140)})
 			})
-			ui.Column(c, func() {
+			a.observeBounds(".hero .list", ui.Column(c, func() {
 				for i, item := range movies {
-					row := ui.Div(c, layout.Dir(layout.Row), layout.H(47), layout.Middle(), layout.PadVH(0, 10), layout.Gap(10)).Radius(10)
+					row := ui.Div(c, layout.Dir(layout.Row), layout.H(49), layout.Middle(), layout.PadVH(0, 10), layout.Gap(10)).Radius(10)
 					foreground := opacity(white, 158)
 					thumbOpacity := float32(.6)
 					if i == a.hero {
@@ -281,8 +314,8 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 						}
 						thumb.Body(func() { a.art(c, item, true, false, fillBounds()) })
 						ui.Column(c, func() {
-							label(c, item.Title, 13, foreground).Weight(text.Semibold).Ellipsis()
-							label(c, item.Notes, 11, opacity(foreground, uint8(float32(foreground.A)*.7))).Ellipsis()
+							label(c, item.Title, 13, foreground).LineHeight(18).Weight(text.Semibold).Ellipsis()
+							label(c, episodeStatus(item), 11, opacity(foreground, uint8(float32(foreground.A)*.7))).LineHeight(15).Ellipsis()
 						}, layout.Fill())
 					})
 					if row.Clicked() {
@@ -290,7 +323,8 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 						c.Invalidate()
 					}
 				}
-			}, layout.Abs(layout.Unset, 18, 14, 18), layout.W(222), layout.Gap(4), layout.JustifyContent(layout.JustifyCenter))
+			}, layout.Abs(layout.Unset, 0, 0, 0), layout.W(250), layout.Gap(4),
+				layout.PadVH(18, 14), layout.JustifyContent(layout.JustifyCenter)))
 		}
 		ui.Row(c, func() {
 			for i := range movies {
@@ -326,26 +360,42 @@ func (a *App) rail(c *ui.Context, title, sub string, movies []Movie, wide bool, 
 	if len(movies) == 0 {
 		return
 	}
+	direction := 0
 	a.section(c, title, sub, func() {
 		if more != "" {
 			caption := "更多"
 			if more == "history" {
 				caption = "全部记录"
 			}
-			if a.textButton(c, caption, lucide.ChevronRight, 25, theme.Color{}, a.p.muted) {
+			if a.textButton(c, caption, iconRight, 25, theme.Color{}, a.p.muted) {
 				a.Navigate(more)
 				c.Invalidate()
 			}
 		}
+		if more != "" && more != "history" {
+			ui.Row(c, func() {
+				if a.iconButton(c, iconLeft, "上一组", 25, a.p.muted) {
+					direction = -1
+				}
+				if a.iconButton(c, iconRight, "下一组", 25, a.p.muted) {
+					direction = 1
+				}
+			}, layout.Gap(4))
+		}
 	})
 	ui.Key(c, title, func() {
-		ui.ScrollH(c, func() {
+		scroll := ui.ScrollH(c, func() {
 			ui.Row(c, func() {
 				for _, m := range movies[:min(28, len(movies))] {
 					a.card(c, m, wide, 0)
 				}
 			}, layout.Gap(16), layout.Padding(geom.Insets{Bottom: 8}))
-		}, layout.H(map[bool]float32{true: 200.75, false: 260}[wide]))
+		}, layout.H(map[bool]float32{true: 197.75, false: 257}[wide]))
+		if direction != 0 {
+			x, _ := scroll.Offset()
+			width := float64(scroll.Rect().W)
+			scroll.ScrollTo(x+float64(direction)*width*.8, 0)
+		}
 	})
 }
 
@@ -385,7 +435,7 @@ func (a *App) channel(c *ui.Context) {
 			}
 		}
 	}
-	ui.Div(c, layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 8})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
+	a.measuredBox(c, ".filters", layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 8})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
 		a.filterRow(c, "类型", tags)
 		a.filterRow(c, "地区", []string{"全部", "内地", "美国", "韩国", "日本", "英国", "台湾"})
 		a.filterRow(c, "年份", []string{"全部", "2026", "2025", "2024", "更早"})
@@ -479,14 +529,16 @@ func (a *App) grid(c *ui.Context, movies []Movie, wide bool) {
 	count := max(1, int((available+18)/(minWidth+18)))
 	width := (available - float32(count-1)*18) / float32(count)
 	ui.Column(c, func() {
-		for start := 0; start < len(movies); start += count {
-			ui.Row(c, func() {
-				for _, m := range movies[start:min(start+count, len(movies))] {
-					a.card(c, m, wide, width)
-				}
-			}, layout.Gap(18))
-		}
-	}, layout.Gap(24), layout.Padding(geom.Insets{Top: 22}))
+		a.observeBounds(".grid", ui.Column(c, func() {
+			for start := 0; start < len(movies); start += count {
+				ui.Row(c, func() {
+					for _, m := range movies[start:min(start+count, len(movies))] {
+						a.card(c, m, wide, width)
+					}
+				}, layout.Gap(18))
+			}
+		}, layout.Gap(24)))
+	}, layout.Padding(geom.Insets{Top: 22}))
 }
 
 func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
@@ -504,8 +556,17 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 		b := ui.Div(c, layout.W(width), layout.Shrink(0))
 		interaction := buttonBox(b, m.Title)
 		hover, clicked := interaction.Hovered, interaction.Clicked
+		if a.Player != nil && a.Player.mini {
+			if pointer, inside := c.Pointer(); inside && miniRect(c.Size()).Contains(pointer) {
+				hover, clicked = false, false
+			}
+		}
 		b.Body(func() {
-			pic := ui.Div(c, layout.Size(width, height), layout.Dir(layout.Stack)).Radius(10).Clip()
+			selector := ".card .pic"
+			if a.Player != nil && a.Player.tab == "info" && !a.Player.mini {
+				selector = ".pside .minirel .pic"
+			}
+			pic := a.measuredBox(c, selector, layout.Size(width, height), layout.Dir(layout.Stack)).Radius(10).Clip()
 			raise, zoom := float32(0), float32(1)
 			shadows := []paint.Shadow{{Spread: 1, Color: a.p.line}}
 			if hover {
@@ -535,14 +596,15 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 				}
 				if m.Notes != "" && wide {
 					ui.Div(c, layout.Abs(10, layout.Unset, layout.Unset, 10), layout.H(44)).Radius(9).Bg(opacity(white, 15)).Body(func() {
-						label(c, m.Notes, 11.5, white).Stroke(.7, opacity(black, 161)).Ellipsis()
+						label(c, m.Notes, 11.5, white).LineHeight(16).Weight(text.Semibold).Ellipsis().
+							Shadows(ui.TextShadow{Y: 1, Blur: 6, Color: opacity(black, 204)})
 					})
 				} else if m.Notes != "" {
 					ui.Div(c, layout.Abs(0, layout.Unset, 0, 0), layout.Padding(geom.Insets{Top: 22, Right: 8, Bottom: 7, Left: 8})).Paint(func(l *paint.List, r geom.Rect) {
 						l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
 							paint.Stop{Offset: 0, Color: opacity(black, 0)}, paint.Stop{Offset: 1, Color: opacity(black, 191)})
 					}).Body(func() {
-						label(c, m.Notes, 11, opacity(white, 224)).Ellipsis()
+						label(c, episodeStatus(m), 11, opacity(white, 224)).Ellipsis()
 					})
 				}
 				if wide && m.Progress > 0 {
@@ -551,12 +613,27 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 					})
 				}
 				if m.Score > 0 && !wide {
-					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857)).Weight(text.Weight(800)).LineHeight(15).Italic().Layout(layout.Abs(layout.Unset, layout.Unset, 6, 4))
+					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857)).Weight(text.Weight(800)).LineHeight(15).Italic().
+						Shadows(ui.TextShadow{Y: 2, Blur: 8, Color: opacity(black, 204)}).Layout(layout.Abs(layout.Unset, layout.Unset, 6, 6))
 				}
 				if hover {
 					ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 46)).Body(func() {
-						ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(22).Bg(a.p.accent).Body(func() { ui.Icon(c, lucide.Play).Size(20).Color(a.p.ink) })
+						ui.Div(c, layout.Size(44, 44), layout.Center()).Radius(22).Bg(a.p.accent).Body(func() { ui.Icon(c, iconPlay).Size(20).Color(a.p.ink) })
 					})
+					if wide {
+						remove := ui.Div(c, layout.Abs(layout.Unset, 6, 6, layout.Unset), layout.Size(24, 24), layout.Center()).
+							Radius(12).Bg(opacity(black, 128))
+						removed := buttonBox(remove, "从继续观看移除").Clicked
+						remove.Body(func() { ui.Icon(c, iconClose).Size(14).Color(white) })
+						if removed {
+							if a.hiddenContinue == nil {
+								a.hiddenContinue = make(map[string]bool)
+							}
+							a.hiddenContinue[m.Key] = true
+							a.Message("已从继续观看移除，历史记录仍保留")
+							c.Invalidate()
+						}
+					}
 				}
 			})
 			col := a.p.text
@@ -577,10 +654,28 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 	})
 }
 
+type posterVariant struct {
+	landscape, title bool
+	seed             int
+	noFigure, hero   bool
+}
+
 func (a *App) art(c *ui.Context, m Movie, land, title bool, opts ...layout.Option) {
+	variant := posterVariant{landscape: land, title: title}
+	if land {
+		if title {
+			variant.seed = 2
+		} else {
+			variant.seed = 5
+		}
+	}
+	a.artVariant(c, m, variant, opts...)
+}
+
+func (a *App) artVariant(c *ui.Context, m Movie, variant posterVariant, opts ...layout.Option) {
 	var shared image.Image
 	if a.previewArt != nil {
-		shared = a.previewArt(m, land, title)
+		shared = a.previewArt(m, variant)
 	}
 	ui.Div(c, append(opts, layout.Dir(layout.Stack))...).Radius(7).Clip().Paint(func(l *paint.List, r geom.Rect) {
 		remote := shared
@@ -601,9 +696,9 @@ func (a *App) art(c *ui.Context, m Movie, land, title bool, opts ...layout.Optio
 		}
 		drawPoster(l, r, m)
 	}).Body(func() {
-		if title && shared == nil && (a.Preview || m.Poster == "") {
+		if variant.title && shared == nil && (a.Preview || m.Poster == "") {
 			t := m.Title
-			if !land {
+			if !variant.landscape {
 				chars := []rune(t)
 				if len(chars) > 6 {
 					chars = chars[:6]
@@ -613,30 +708,29 @@ func (a *App) art(c *ui.Context, m Movie, land, title bool, opts ...layout.Optio
 					lines[i] = string(ch)
 				}
 				t = strings.Join(lines, "\n")
-				heading(c, t, 19, white).LineHeight(21).Layout(layout.Abs(layout.Unset, 22, 12, layout.Unset))
+				heading(c, t, 19, white).FontFamily(posterFont).LineHeight(21).Layout(layout.Abs(layout.Unset, 22, 12, layout.Unset))
 			} else {
-				heading(c, t, 22, white).Ellipsis().Layout(layout.Abs(12, layout.Unset, 12, 23))
+				heading(c, t, 22, white).FontFamily(posterFont).LetterSpacing(4).Ellipsis().Layout(layout.Abs(12, layout.Unset, 12, 23))
 			}
 		}
 	})
 }
 
-// serifTitle draws the prototype's display face and tracking using Tango's text shaper.
-func serifTitle(l *paint.List, r geom.Rect, title string, size, tracking float32, right bool) {
-	style := text.Style{Size: size, LineHeight: size * 1.1, Weight: text.Weight(900), FontFamily: "Songti SC, STSong, Noto Serif SC, SimSun, serif"}
-	shaped := text.Shape(title, style, text.Options{NoWrap: true})
-	width := shaped.Width + tracking*float32(len(shaped.Glyphs))
-	x := r.X
-	if right {
-		x = r.Right() - width
+const posterFont = "Songti SC, STSong, Noto Serif SC, SimSun, serif"
+
+// posterNoise is the prototype’s pre-rendered SVG turbulence filter. A
+// shared transparent texture keeps fallback posters on the normal image path.
+//
+//go:embed assets/poster-noise.png
+var posterNoisePNG []byte
+
+var posterNoise = func() image.Image {
+	noise, err := png.Decode(bytes.NewReader(posterNoisePNG))
+	if err != nil {
+		panic(err)
 	}
-	l.Clip(r, geom.Radii{})
-	defer l.Pop()
-	for i, glyph := range shaped.Glyphs {
-		offset := x + float32(i)*tracking
-		l.Glyphs(geom.Pt(offset, r.Y), []paint.Glyph{glyph}, white)
-	}
-}
+	return noise
+}()
 
 func drawPoster(l *paint.List, r geom.Rect, m Movie) {
 	hash := fnv.New32a()
@@ -717,6 +811,7 @@ func drawPoster(l *paint.List, r geom.Rect, m Movie) {
 		}
 	}
 	l.LinearStops(r, geom.Radii{}, y0, y1, paint.Stop{Offset: .55, Color: opacity(black, 0)}, paint.Stop{Offset: 1, Color: opacity(black, 166)})
+	l.DrawImage(posterNoise, r, geom.Radii{})
 }
 
 func hsl(h, s, l int) theme.Color {
