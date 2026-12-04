@@ -2,6 +2,7 @@ package appui
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/tangoui/tango/ui/theme"
@@ -23,11 +24,14 @@ const (
 	pageTransition    = 280 * time.Millisecond
 	playerTransition  = 250 * time.Millisecond
 	overlayTransition = 200 * time.Millisecond
+	veilTransition    = 180 * time.Millisecond
+	hoverTransition   = 150 * time.Millisecond
 )
 
 var white = hex(0xffffff)
 var black = hex(0)
 var stage = hex(0x06070a)
+var veil = hex(0x05060a)
 
 func hex(n uint32) theme.Color {
 	return theme.Color{R: uint8(n >> 16), G: uint8(n >> 8), B: uint8(n), A: 255}
@@ -66,6 +70,11 @@ func TangoTheme(light bool, accent string) *theme.Theme {
 		opts = append(opts, theme.Dark())
 	}
 	t := theme.AntDesign(opts...)
+	t.FontFamily = "system-ui, PingFang SC, Microsoft YaHei, sans-serif"
+	if runtime.GOOS == "windows" {
+		t.FontFamily = "Segoe UI, Microsoft YaHei, sans-serif"
+	}
+	t.FontSize, t.LineHeight = 13, 1.35
 	t.Name = fmt.Sprintf("Yingxia/%t/%s", light, accent)
 	t.BgLayout, t.BgContainer, t.BgElevated = p.bg, p.field, p.panel
 	t.Text, t.TextHeading, t.TextSecondary, t.TextTertiary, t.TextQuaternary = p.text, p.text, p.muted, p.subtle, p.subtle

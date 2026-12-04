@@ -20,9 +20,16 @@ import (
 
 func (a *App) overlay(c *ui.Context, width float32, top bool, close func(), content func()) {
 	layer := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenFill}, func() {
-		b := ui.Div(c, fillBounds()).Paint(func(l *paint.List, r geom.Rect) {
-			l.BackdropBlur(r, geom.Radii{}, 6)
-			l.Fill(r, geom.Radii{}, opacity(stage, 140))
+		left := float32(0)
+		if top {
+			left = sideWidth
+		}
+		bounds := layout.Abs(left, 0, 0, 0)
+		b := ui.Div(c, bounds)
+		motion := c.AnimFrom(b.ID(), "veil", 0, 1, veilTransition)
+		b.Paint(func(l *paint.List, r geom.Rect) {
+			l.BackdropBlur(r, geom.Radii{}, 6*motion)
+			l.Fill(r, geom.Radii{}, opacity(veil, uint8(140*motion)))
 		})
 		if b.Clicked() {
 			close()
@@ -36,8 +43,13 @@ func (a *App) overlay(c *ui.Context, width float32, top bool, close func(), cont
 			panel := ui.Div(c, layout.W(min(c.Size().W-36, width)), layout.Shrink(0)).Bg(a.p.panel).Radius(18).Border(1, a.p.border).
 				Shadow([]paint.Shadow{{Y: 30, Blur: 80, Color: opacity(black, 130)}})
 			panel.Interact(0)
-			panel.Opacity(c.AnimFrom(panel.ID(), "open", 0, 1, overlayTransition)).Body(content)
-		}, fillBounds(), place, layout.Middle(), layout.Padding(geom.Insets{Top: map[bool]float32{true: 70}[top]}))
+			motion := c.AnimFrom(panel.ID(), "open", 0, 1, overlayTransition)
+			y := 8 * (1 - motion)
+			if top {
+				y = -y
+			}
+			panel.Transform(geom.Translate(0, y)).Body(content)
+		}, bounds, place, layout.Middle(), layout.Padding(geom.Insets{Top: map[bool]float32{true: 70}[top]}))
 	}, layout.Dir(layout.Stack))
 	if c.EscapeAt(layer.ID()) {
 		close()

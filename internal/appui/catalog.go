@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"yingxia/internal/store"
 
 	"github.com/tangoui/tango/ui"
+	"github.com/tangoui/tango/ui/a11y"
 	"github.com/tangoui/tango/ui/geom"
 	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/layout"
@@ -32,6 +34,9 @@ func (a *App) matches(q string) []Movie {
 }
 
 func (a *App) allMovies() []Movie {
+	if a.Preview {
+		return slices.Clone(a.Latest)
+	}
 	result := slices.Clone(a.Recommended)
 	seen := make(map[string]bool, len(result))
 	for _, m := range result {
@@ -64,7 +69,7 @@ func (a *App) section(c *ui.Context, title, sub string, tools func()) {
 		if tools != nil {
 			tools()
 		}
-	}, layout.Gap(12), layout.Middle(), layout.Padding(geom.Insets{Top: 30, Bottom: 14}))
+	}, layout.Gap(12), layout.Middle(), layout.MinH(69), layout.Padding(geom.Insets{Top: 30, Bottom: 14}))
 }
 
 func (a *App) home(c *ui.Context) {
@@ -96,15 +101,71 @@ func (a *App) home(c *ui.Context) {
 		for _, e := range a.State.History {
 			continued = append(continued, a.movieForEntry(e))
 		}
+		if a.Preview {
+			continued = continued[:min(4, len(continued))]
+		}
 		a.rail(c, "继续观看", "记录只保存在本机", continued, true, "history")
 	}
 	if a.Preview {
-		a.rail(c, "热播剧集", "今日更新 6 部", a.inCategory("剧集"), false, "剧集")
-		a.rail(c, "院线电影", "高分佳片", a.inCategory("电影"), false, "电影")
+		ui.Row(c, func() {
+			ui.Column(c, func() {
+				a.rail(c, "热播剧集", "今日更新 6 部", a.inCategory("剧集"), false, "剧集")
+				a.rail(c, "院线电影", "高分佳片", a.inCategory("电影"), false, "电影")
+				a.rail(c, "综艺 · 动漫", "周末必看", append(a.inCategory("综艺"), a.inCategory("动漫")...), false, "综艺")
+			}, layout.Fill(), layout.MinW(0))
+			if c.Size().W >= 1050 {
+				ui.Column(c, func() { a.ranking(c) }, layout.W(300), layout.Shrink(0))
+			}
+		}, layout.Gap(26))
 	} else {
 		a.rail(c, "片源推荐", "", a.Recommended, false, "")
 		a.rail(c, "最近更新", "", a.Latest, false, "")
 	}
+}
+
+func (a *App) ranking(c *ui.Context) {
+	a.section(c, "热度榜", "豆瓣 · 6 小时前更新", nil)
+	ui.Div(c, layout.Padding(geom.Insets{Top: 16, Left: 14, Right: 14, Bottom: 10}), layout.Gap(10)).
+		Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
+		if a.rankCategory == "" {
+			a.rankCategory = "综合"
+		}
+		a.segment(c, a.rankCategory, []string{"综合", "剧集", "电影", "综艺"}, func(category string) {
+			a.rankCategory = category
+			c.Invalidate()
+		})
+		movies := a.allMovies()
+		if a.rankCategory != "综合" {
+			movies = a.inCategory(a.rankCategory)
+		}
+		slices.SortStableFunc(movies, func(x, y Movie) int { return int((y.Score - x.Score) * 100) })
+		for index, m := range movies[:min(10, len(movies))] {
+			ui.Key(c, m.Key, func() {
+				row := ui.Div(c, layout.Dir(layout.Row), layout.PadVH(8, 6), layout.Middle(), layout.Gap(12)).Radius(9)
+				hit := buttonBox(row, m.Title)
+				if hit.Hovered {
+					row.Bg(a.p.hover)
+				}
+				row.Body(func() {
+					color := a.p.subtle
+					if index < 3 {
+						color = []theme.Color{hex(0xff4d4f), hex(0xff8a3d), hex(0xffbf3c)}[index]
+					}
+					label(c, strconv.Itoa(index+1), 20, color).Weight(text.Weight(900)).Italic().Align(ui.AlignCenter).Layout(layout.W(22))
+					a.art(c, m, false, false, layout.Size(40, 54))
+					ui.Column(c, func() {
+						label(c, m.Title, 13, a.p.text).Weight(text.Semibold).Ellipsis()
+						label(c, m.Category+" · "+strings.Split(m.Tags, " · ")[0], 11, a.p.subtle).Ellipsis()
+					}, layout.Fill(), layout.Gap(3))
+					label(c, fmt.Sprintf("%.1f万", 98-float64(index)*7.3), 11, a.p.subtle).NoWrap()
+				})
+				if hit.Clicked {
+					a.OpenMovie(m)
+					c.Invalidate()
+				}
+			})
+		}
+	})
 }
 
 func (a *App) heroView(c *ui.Context, movies []Movie) {
@@ -127,52 +188,78 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 		textRight = 270
 	}
 	hero.Body(func() {
-		a.art(c, m, true, false, fillBounds())
+		ui.Key(c, m.Key, func() {
+			slide := ui.Div(c, fillBounds(), layout.Dir(layout.Stack))
+			motion := c.AnimFrom(slide.ID(), "fade", 0, 1, 700*time.Millisecond)
+			scale := c.AnimFrom(slide.ID(), "scale", 1.04, 1, heroPeriod)
+			slide.Scale(scale).Opacity(motion).Body(func() { a.art(c, m, true, false, fillBounds()) })
+		})
 		ui.Div(c, fillBounds()).Paint(func(l *paint.List, r geom.Rect) {
 			l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
-				paint.Stop{Offset: 0, Color: opacity(stage, 224)}, paint.Stop{Offset: .38, Color: opacity(stage, 140)},
-				paint.Stop{Offset: .7, Color: opacity(stage, 0)}, paint.Stop{Offset: 1, Color: opacity(stage, 160)})
+				paint.Stop{Offset: 0, Color: opacity(veil, 224)}, paint.Stop{Offset: .38, Color: opacity(veil, 140)},
+				paint.Stop{Offset: .62, Color: opacity(veil, 0)}, paint.Stop{Offset: 1, Color: opacity(veil, 0)})
+			l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Bottom()), geom.Pt(r.X, r.Y),
+				paint.Stop{Offset: 0, Color: opacity(veil, 179)}, paint.Stop{Offset: .4, Color: opacity(veil, 0)})
 		})
 		ui.Column(c, func() {
 			ui.Row(c, func() {
-				a.pill(c, m.Category, true)
-				label(c, m.Tags, 12, opacity(white, 190)).NoWrap().Ellipsis()
-			}, layout.Gap(8), layout.Middle())
-			heading(c, m.Title, 46, white).Ellipsis()
+				ribbon := "全网高分"
+				if strings.Contains(m.Notes, "更新") {
+					ribbon = "独家热播"
+				}
+				a.heroPill(c, ribbon, true)
+				a.heroPill(c, m.Category, false)
+				label(c, m.Tags, 12, opacity(white, 191)).NoWrap().Ellipsis()
+			}, layout.Gap(8), layout.Middle(), layout.Margin(geom.Insets{Bottom: 14}))
+			ui.Div(c, layout.H(50.6)).Paint(func(l *paint.List, r geom.Rect) {
+				serifTitle(l, r, m.Title, 46, 6, false)
+			}).A11y(func(node *a11y.Node) { node.Role, node.Name, node.Level = a11y.RoleHeading, m.Title, 1 })
 			ui.Row(c, func() {
 				if m.Score > 0 {
 					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857))
 				}
 				label(c, strings.Trim(m.Year+" · "+m.Area+" · "+m.Notes, " ·"), 13, opacity(white, 204)).Ellipsis()
-			}, layout.Gap(10), layout.Middle())
-			label(c, m.Description, 13, opacity(white, 184)).Lines(2).LineHeight(22)
+			}, layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Top: 12, Bottom: 10}))
+			label(c, m.Description, 13, opacity(white, 184)).Lines(2).LineHeight(22.75).
+				Layout(layout.Margin(geom.Insets{Bottom: 22}))
 			ui.Row(c, func() {
-				if a.action(c, "立即播放", lucide.Play, true) {
+				if a.styledAction(c, "立即播放", lucide.Play, primaryButton, true, false) {
 					a.OpenMovie(m)
 					c.Invalidate()
 				}
-				if a.action(c, "追剧", lucide.Bookmark, false) {
+				if a.styledAction(c, "追剧", lucide.Plus, glassButton, true, false) {
 					a.toggleFollow(m)
 					c.Invalidate()
 				}
-			}, layout.Gap(10), layout.Padding(geom.Insets{Top: 10}))
-		}, layout.Abs(40, layout.Unset, textRight, 44), layout.MaxW(480), layout.Gap(8))
+			}, layout.Gap(10))
+		}, layout.Abs(40, layout.Unset, textRight, 44), layout.MaxW(440))
 		if c.Size().W >= 880 {
+			ui.Div(c, layout.Abs(layout.Unset, 0, 0, 0), layout.W(250)).Paint(func(l *paint.List, r geom.Rect) {
+				l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
+					paint.Stop{Offset: 0, Color: opacity(veil, 0)}, paint.Stop{Offset: .3, Color: opacity(veil, 140)})
+			})
 			ui.Column(c, func() {
 				for i, item := range movies {
 					row := ui.Div(c, layout.Dir(layout.Row), layout.H(47), layout.Middle(), layout.PadVH(0, 10), layout.Gap(10)).Radius(10)
+					foreground := opacity(white, 158)
+					thumbOpacity := float32(.6)
 					if i == a.hero {
 						row.Bg(opacity(white, 31))
+						foreground, thumbOpacity = white, 1
 					}
 					if row.Hovered() && i != a.hero {
 						a.hero = i
 						c.Invalidate()
 					}
 					row.Body(func() {
-						a.art(c, item, true, false, layout.Size(58, 33))
+						thumb := ui.Div(c, layout.Size(58, 33), layout.Dir(layout.Stack)).Radius(6).Opacity(thumbOpacity)
+						if i == a.hero {
+							thumb.Shadow([]paint.Shadow{{Spread: 2, Color: a.p.accent}})
+						}
+						thumb.Body(func() { a.art(c, item, true, false, fillBounds()) })
 						ui.Column(c, func() {
-							heading(c, item.Title, 13, white).Ellipsis()
-							label(c, item.Notes, 11, opacity(white, 165)).Ellipsis()
+							label(c, item.Title, 13, foreground).Weight(text.Semibold).Ellipsis()
+							label(c, item.Notes, 11, opacity(foreground, uint8(float32(foreground.A)*.7))).Ellipsis()
 						}, layout.Fill())
 					})
 					if row.Clicked() {
@@ -184,11 +271,22 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 		}
 		ui.Row(c, func() {
 			for i := range movies {
-				w, col := float32(18), opacity(white, 64)
-				if i == a.hero {
-					w, col = 36, a.p.accent
+				w := float32(18)
+				active := i == a.hero
+				if active {
+					w = 36
 				}
-				if ui.Div(c, layout.Size(w, 3)).Radius(2).Bg(col).Clicked() {
+				indicator := ui.Div(c, layout.Size(w, 3)).Radius(2).Bg(opacity(white, 64))
+				if active {
+					progress := min(1, max(0, 1-float32(a.heroAt.Sub(c.Now()))/float32(heroPeriod)))
+					indicator.Paint(func(l *paint.List, r geom.Rect) {
+						l.Fill(geom.R(r.X, r.Y, progress*r.W, r.H), geom.Rad(2), a.p.accent)
+					})
+					if !hero.Hovered() && !c.ReduceMotion() {
+						c.WakeAt(c.Now().Add(time.Second / 30))
+					}
+				}
+				if indicator.Clicked() {
 					a.hero = i
 					c.Invalidate()
 				}
@@ -241,16 +339,20 @@ func (a *App) channel(c *ui.Context) {
 	if title == "剧集" {
 		title = "电视剧"
 	}
-	a.pageHead(c, title, fmt.Sprintf("已汇集 %d 个片源", len(a.State.Sources)), nil)
+	count := len(a.State.Sources)
+	if a.Preview {
+		count = 4
+	}
+	a.pageHead(c, title, fmt.Sprintf("已汇集 %d 个片源", count), nil)
 	tags := []string{"全部"}
 	for _, m := range movies {
 		for _, tag := range strings.Split(m.Tags, " · ") {
-			if tag != "" && !slices.Contains(tags, tag) && len(tags) < 12 {
+			if tag != "" && !slices.Contains(tags, tag) && len(tags) < 24 {
 				tags = append(tags, tag)
 			}
 		}
 	}
-	ui.Div(c, layout.PadVH(12, 16)).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
+	ui.Div(c, layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 5})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
 		a.filterRow(c, "类型", tags)
 		a.filterRow(c, "地区", []string{"全部", "内地", "美国", "韩国", "日本", "英国", "台湾"})
 		a.filterRow(c, "年份", []string{"全部", "2026", "2025", "2024", "更早"})
@@ -308,7 +410,12 @@ func (a *App) chip(c *ui.Context, s string, active bool) bool {
 	} else if b.Hovered() {
 		b.Bg(a.p.hover)
 	}
-	b.Body(func() { label(c, s, 12, col).NoWrap() })
+	b.Body(func() {
+		title := label(c, s, 12, col).NoWrap()
+		if active {
+			title.Weight(text.Semibold)
+		}
+	})
 	return b.Clicked()
 }
 
@@ -320,8 +427,18 @@ func (a *App) pill(c *ui.Context, s string, accent bool) {
 	ui.Div(c, layout.H(22), layout.PadVH(0, 8), layout.Center()).Radius(6).Bg(bg).Body(func() { heading(c, s, 11, fg).NoWrap() })
 }
 
+func (a *App) heroPill(c *ui.Context, caption string, active bool) {
+	fg, bg := white, opacity(white, 36)
+	if active {
+		fg, bg = a.p.ink, a.p.accent
+	}
+	ui.Div(c, layout.H(22), layout.PadVH(0, 8), layout.Center()).Radius(6).Bg(bg).Body(func() {
+		label(c, caption, 11, fg).Weight(text.Semibold).NoWrap()
+	})
+}
+
 func (a *App) grid(c *ui.Context, movies []Movie, wide bool) {
-	available := c.Size().W - sideWidth - 2*pageInset - 10
+	available := c.Size().W - sideWidth - 2*pageInset
 	minWidth := float32(150)
 	if wide {
 		minWidth = 230
@@ -355,11 +472,28 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 		interaction := buttonBox(b, m.Title)
 		hover, clicked := interaction.Hovered, interaction.Clicked
 		b.Body(func() {
-			ui.Div(c, layout.Size(width, height), layout.Dir(layout.Stack)).Radius(10).Clip().Body(func() {
-				a.art(c, m, wide, true, fillBounds())
+			pic := ui.Div(c, layout.Size(width, height), layout.Dir(layout.Stack)).Radius(10).Clip()
+			raise, zoom := float32(0), float32(1)
+			shadows := []paint.Shadow{{Spread: 1, Color: a.p.line}}
+			if hover {
+				raise, zoom = -4, 1.06
+				shadows = []paint.Shadow{{Y: 14, Blur: 30, Color: opacity(black, 115)}, {Spread: 1, Color: a.p.border}}
+			}
+			pic.Transform(geom.Translate(0, c.Anim(pic.ID(), "raise", raise, 250*time.Millisecond))).Shadow(shadows)
+			pic.Body(func() {
+				img := ui.Div(c, fillBounds(), layout.Dir(layout.Stack))
+				img.Scale(c.Anim(img.ID(), "zoom", zoom, 500*time.Millisecond)).Body(func() { a.art(c, m, wide, true, fillBounds()) })
+				if m.Score >= 9 && !wide && m.Category != "本地" {
+					ui.Div(c, layout.Abs(6, 6, layout.Unset, layout.Unset), layout.H(19), layout.PadVH(0, 6), layout.Center()).
+						Radius(5).Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 5, hex(0xff5a36), hex(0xff9a3c)) }).
+						Body(func() { heading(c, "爆款", 10.5, white).NoWrap() })
+				}
 				if m.Notes != "" {
-					ui.Div(c, layout.Abs(0, layout.Unset, 0, 0), layout.PadVH(7, 8)).Bg(opacity(black, 153)).Body(func() {
-						label(c, m.Notes, 11, white).Ellipsis()
+					ui.Div(c, layout.Abs(0, layout.Unset, 0, 0), layout.Padding(geom.Insets{Top: 22, Right: 8, Bottom: 7, Left: 8})).Paint(func(l *paint.List, r geom.Rect) {
+						l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
+							paint.Stop{Offset: 0, Color: opacity(black, 0)}, paint.Stop{Offset: 1, Color: opacity(black, 191)})
+					}).Body(func() {
+						label(c, m.Notes, 11, opacity(white, 224)).Ellipsis()
 					})
 				}
 				if wide && m.Progress > 0 {
@@ -368,7 +502,7 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 					})
 				}
 				if m.Score > 0 && !wide {
-					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857)).Italic().Layout(layout.Abs(layout.Unset, layout.Unset, 6, 4))
+					heading(c, fmt.Sprintf("%.1f", m.Score), 15, hex(0xffc857)).Weight(text.Weight(800)).LineHeight(15).Italic().Layout(layout.Abs(layout.Unset, layout.Unset, 6, 4))
 				}
 				if hover {
 					ui.Div(c, fillBounds(), layout.Center()).Bg(opacity(black, 46)).Body(func() {
@@ -381,7 +515,11 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 				col = a.p.accent
 			}
 			label(c, m.Title, 13.5, col).Weight(text.Semibold).Ellipsis().Layout(layout.Margin(geom.Insets{Top: 9, Bottom: 3}))
-			label(c, movieMeta(m), 11.5, a.p.subtle).Ellipsis()
+			desc := m.Description
+			if wide || desc == "" {
+				desc = movieMeta(m)
+			}
+			label(c, desc, 11.5, a.p.subtle).Ellipsis()
 		})
 		if clicked {
 			a.OpenMovie(m)
@@ -432,6 +570,23 @@ func (a *App) art(c *ui.Context, m Movie, land, title bool, opts ...layout.Optio
 			}
 		}
 	})
+}
+
+// serifTitle draws the prototype's display face and tracking using Tango's text shaper.
+func serifTitle(l *paint.List, r geom.Rect, title string, size, tracking float32, right bool) {
+	style := text.Style{Size: size, LineHeight: size * 1.1, Weight: text.Weight(900), FontFamily: "Songti SC, STSong, Noto Serif SC, SimSun, serif"}
+	shaped := text.Shape(title, style, text.Options{NoWrap: true})
+	width := shaped.Width + tracking*float32(len(shaped.Glyphs))
+	x := r.X
+	if right {
+		x = r.Right() - width
+	}
+	l.Clip(r, geom.Radii{})
+	defer l.Pop()
+	for i, glyph := range shaped.Glyphs {
+		offset := x + float32(i)*tracking
+		l.Glyphs(geom.Pt(offset, r.Y), []paint.Glyph{glyph}, white)
+	}
 }
 
 func drawPoster(l *paint.List, r geom.Rect, m Movie) {

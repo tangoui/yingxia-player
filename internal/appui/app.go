@@ -117,7 +117,7 @@ type App struct {
 	liveQuery                       string
 	liveStars                       map[int]bool
 	toastUntil                      time.Time
-	resultCategory                  string
+	resultCategory, rankCategory    string
 	playbackGeneration              uint64
 }
 
@@ -254,7 +254,8 @@ func (a *App) Draw(c *ui.Context) {
 					ui.Key(c, a.Page, func() {
 						ui.Scroll(c, func() {
 							page := ui.Div(c, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40}))
-							page.Opacity(c.AnimFrom(page.ID(), "open", 0, 1, pageTransition)).Body(func() { a.renderPage(c) })
+							motion := c.AnimFrom(page.ID(), "open", 0, 1, pageTransition)
+							page.Opacity(motion).Transform(geom.Translate(0, 6*(1-motion))).Body(func() { a.renderPage(c) })
 						}, layout.Fill())
 					})
 				}, layout.Fill())
@@ -321,29 +322,100 @@ func gradient(l *paint.List, r geom.Rect, radius float32, from, to theme.Color) 
 }
 
 func (a *App) mark(c *ui.Context, size, radius float32) {
-	ui.Div(c, layout.Size(size, size), layout.Center()).Radius(radius).Paint(func(l *paint.List, r geom.Rect) {
-		gradient(l, r, radius, a.p.accent, a.p.glow)
-	}).Body(func() { ui.Icon(c, lucide.SquarePlay).Size(size * .55).Color(white) })
+	iconSize, shadowY, shadowBlur := float32(18), float32(6), float32(18)
+	if size == 84 {
+		iconSize, shadowY, shadowBlur = 44, 20, 50
+	} else if size > 30 {
+		iconSize = 34
+	}
+	ui.Div(c, layout.Size(size, size)).Radius(radius).
+		Shadow([]paint.Shadow{{Y: shadowY, Blur: shadowBlur, Color: opacity(a.p.accent, 115)}}).
+		Paint(func(l *paint.List, r geom.Rect) {
+			gradient(l, r, radius, a.p.accent, a.p.glow)
+			s := iconSize / 24
+			x, y := r.X+(r.W-iconSize)/2, r.Y+(r.H-iconSize)/2
+			l.Stroke(geom.R(x+3*s, y+5*s, 18*s, 14*s), geom.Rad(3.5*s), 2*s, white)
+			l.Path(paint.NewPath().MoveTo(x+10*s, y+9.2*s).LineTo(x+10*s, y+14.8*s).LineTo(x+14.8*s, y+12*s).Close(), white)
+		})
 }
 
+type actionKind uint8
+
+const (
+	ghostButton actionKind = iota
+	primaryButton
+	glassButton
+)
+
 func (a *App) action(c *ui.Context, s string, ic *icon.Icon, primary bool) bool {
+	kind := ghostButton
+	if primary {
+		kind = primaryButton
+	}
+	return a.styledAction(c, s, ic, kind, false, false)
+}
+
+func (a *App) styledAction(c *ui.Context, s string, ic *icon.Icon, kind actionKind, large, disabled bool) bool {
+	height, padding, font, iconSize := float32(32), float32(14), float32(12.5), float32(18)
+	if large {
+		height, padding, font = 42, 22, 14
+	}
+	if ic == lucide.Plus && !large {
+		iconSize = 15
+	}
 	col, bg := a.p.text, a.p.hover
-	if primary {
+	radius := height / 2
+	box := ui.Div(c, layout.Dir(layout.Row), layout.H(height), layout.Middle(), layout.Gap(6), layout.PadVH(0, padding), layout.Shrink(0), layout.NoStretch()).Radius(radius)
+	var interaction ui.Interaction
+	if disabled {
+		box.A11y(func(node *a11y.Node) {
+			node.Role, node.Name = a11y.RoleButton, s
+			node.States |= a11y.Disabled
+		})
+	} else {
+		interaction = buttonBox(box, s)
+	}
+	hover := interaction.Hovered || interaction.FocusVisible
+	switch kind {
+	case primaryButton:
 		col, bg = a.p.ink, a.p.accent
+		box.Shadow([]paint.Shadow{{Y: 6, Blur: 18, Color: opacity(a.p.accent, 89)}})
+		box.Paint(func(l *paint.List, r geom.Rect) {
+			gradient(l, r, radius, a.p.accent, a.p.glow)
+			if hover {
+				l.Fill(r, geom.Rad(radius), opacity(white, 20))
+			}
+		})
+	case glassButton:
+		col, bg = white, opacity(white, 36)
+		if hover {
+			bg = opacity(white, 56)
+		}
+		box.Border(1, opacity(white, 41)).Paint(func(l *paint.List, r geom.Rect) {
+			l.BackdropBlur(r, geom.Rad(radius), 10)
+			l.Fill(r, geom.Rad(radius), bg)
+			l.Stroke(r, geom.Rad(radius), 1, opacity(white, 41))
+		})
+	default:
+		if hover {
+			bg = a.p.border
+		}
 	}
-	box := ui.Div(c, layout.Dir(layout.Row), layout.H(32), layout.Middle(), layout.Gap(6), layout.PadVH(0, 14), layout.Shrink(0), layout.NoStretch()).Radius(16).Bg(bg)
-	if primary {
-		box.Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 16, a.p.accent, a.p.glow) })
+	box.Bg(bg)
+	scale := float32(1)
+	if interaction.Pressed {
+		scale = .97
 	}
-	interaction := buttonBox(box, s)
-	if interaction.Hovered && !primary {
-		box.Bg(a.p.border)
+	scale = c.Anim(box.ID(), "press", scale, 120*time.Millisecond)
+	box.Scale(scale)
+	if disabled {
+		box.Opacity(.55)
 	}
 	box.Body(func() {
 		if ic != nil {
-			ui.Icon(c, ic).Size(16).Color(col)
+			ui.Icon(c, ic).Size(iconSize).Color(col)
 		}
-		label(c, s, 12.5, col).Weight(text.Semibold).NoWrap()
+		label(c, s, font, col).Weight(text.Semibold).NoWrap()
 	})
 	return interaction.Clicked
 }
@@ -374,18 +446,21 @@ func (a *App) navRow(c *ui.Context, item navItem) {
 	}
 	ui.Key(c, item.page, func() {
 		row := ui.Div(c, layout.Dir(layout.Row), layout.H(38), layout.Middle(), layout.Gap(11), layout.PadVH(0, 12)).Radius(10)
-		col := a.p.muted
+		col, weight := a.p.muted, text.Regular
 		interaction := buttonBox(row, item.title)
 		if a.Page == item.page {
-			col = a.p.accent
+			col, weight = a.p.accent, text.Semibold
 			row.Bg(opacity(col, 36))
-			row.Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.X-12, r.Y+10, 3, r.H-20), geom.Rad(2), col) })
+			row.Paint(func(l *paint.List, r geom.Rect) {
+				l.Fill(geom.R(r.X-12, r.Y+10, 3, r.H-20), geom.Radii{TR: 3, BR: 3}, col)
+			})
 		} else if interaction.Hovered || interaction.FocusVisible {
 			row.Bg(a.p.hover)
+			col = a.p.text
 		}
 		row.Body(func() {
 			ui.Icon(c, item.icon).Size(18).Color(col)
-			label(c, item.title, 13, col).Weight(text.Semibold)
+			label(c, item.title, 13, col).Weight(weight)
 			if a.Preview && item.page == "follow" {
 				ui.Spacer(c)
 				ui.Div(c, layout.Size(18, 18), layout.Center()).Bg(a.p.accent).Radius(9).Body(func() { heading(c, "3", 10, a.p.ink) })
@@ -399,16 +474,20 @@ func (a *App) navRow(c *ui.Context, item navItem) {
 }
 
 func (a *App) sidebar(c *ui.Context) {
-	ui.Div(c, layout.W(sideWidth), layout.Shrink(0), layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 12, Right: 12, Bottom: 12})).
+	ui.Div(c, layout.W(sideWidth), layout.Shrink(0), layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 12, Right: 13, Bottom: 12})).
 		Bg(a.p.side).Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.Right()-1, r.Y, 1, r.H), geom.Radii{}, a.p.line) }).Body(func() {
-		ui.Gap(c, 30)
+		if a.Preview {
+			ui.Row(c, func() { windowLights(c) }, layout.H(30), layout.Gap(8), layout.Padding(geom.Insets{Top: 2, Left: 4}))
+		} else {
+			ui.Gap(c, 30)
+		}
 		ui.Row(c, func() {
 			a.mark(c, 30, 9)
 			ui.Column(c, func() {
-				heading(c, "影匣", 17, a.p.text)
-				label(c, "YINGXIA", 10, a.p.subtle)
+				heading(c, "影匣", 17, a.p.text).LineHeight(23)
+				label(c, "YINGXIA", 10, a.p.subtle).LineHeight(13).Layout(layout.Margin(geom.Insets{Top: 1}))
 			})
-		}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Left: 8, Bottom: 18}))
+		}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Left: 8, Bottom: 16}))
 		for _, item := range nav {
 			a.navRow(c, item)
 		}
@@ -419,32 +498,63 @@ func (a *App) sidebar(c *ui.Context) {
 	})
 }
 
+func windowLights(c *ui.Context) {
+	for _, color := range []theme.Color{hex(0xff5f57), hex(0xfebc2e), hex(0x28c840)} {
+		ui.Div(c, layout.Size(12, 12)).Radius(6).Bg(color)
+	}
+}
+
 func (a *App) top(c *ui.Context) {
 	ui.Row(c, func() {
-		if a.iconButton(c, lucide.ChevronLeft, "上一页", 30, a.p.muted) {
-			a.move(true)
-		}
-		if a.iconButton(c, lucide.ChevronRight, "下一页", 30, a.p.muted) {
-			a.move(false)
-		}
+		ui.Row(c, func() {
+			if a.iconButton(c, lucide.ArrowLeft, "上一页", 30, a.p.muted) {
+				a.move(true)
+			}
+			if a.iconButton(c, lucide.ArrowRight, "下一页", 30, a.p.muted) {
+				a.move(false)
+			}
+			if a.iconButton(c, lucide.RefreshCw, "刷新", 30, a.p.muted) && a.Actions.Reload != nil {
+				a.Actions.Reload()
+			}
+		}, layout.Gap(4))
 		ui.Spacer(c)
 		bar := ui.Div(c, layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 14, 6), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
+		hit := buttonBox(bar, "搜索影片、演员、类型")
+		if hit.Hovered || hit.FocusVisible {
+			bar.Border(1, a.p.border)
+		}
 		bar.Body(func() {
-			ui.Icon(c, lucide.Search).Size(17).Color(a.p.subtle)
-			label(c, "搜索影片、演员、类型", 13, a.p.subtle).Ellipsis()
+			ui.Icon(c, lucide.Search).Size(18).Color(a.p.subtle)
+			hint := "长安夜行录"
+			if len(a.Recommended) > 0 {
+				hint = a.Recommended[a.hero%len(a.Recommended)].Title
+			} else if !a.Preview {
+				hint = "影片、演员、类型"
+			}
+			ui.RichText(c, ui.Span{Text: "搜索 ", Color: a.p.subtle}, ui.Span{Text: hint, Color: a.p.muted}).Size(13)
 			ui.Spacer(c)
 			a.keyCap(c, ui.ShortcutLabel("CmdOrCtrl+K"))
 		})
-		if buttonBox(bar, "搜索影片、演员、类型").Clicked {
+		if hit.Clicked {
 			a.OpenSearch()
 			c.Invalidate()
 		}
 		ui.Spacer(c)
-		if a.action(c, "打开链接", lucide.Link, false) {
-			a.openModal("link")
-			c.Invalidate()
+		if a.iconButton(c, lucide.Folder, "本地视频", 34, a.p.muted) {
+			a.Navigate("local")
 		}
-		if a.iconButton(c, lucide.Bell, "通知", 34, a.p.muted) {
+		bell := ui.Div(c, layout.Size(34, 34), layout.Dir(layout.Stack)).Radius(10)
+		bellHit := buttonBox(bell, "通知")
+		if bellHit.Hovered || bellHit.FocusVisible {
+			bell.Bg(a.p.hover)
+		}
+		bell.Body(func() {
+			ui.Div(c, fillBounds(), layout.Center()).Body(func() { ui.Icon(c, lucide.Bell).Size(18).Color(a.p.muted) })
+			if a.Unread {
+				ui.Div(c, layout.Abs(layout.Unset, 7, 7, layout.Unset), layout.Size(7, 7)).Radius(4).Bg(hex(0xff4d4f))
+			}
+		})
+		if bellHit.Clicked {
 			a.Notifications = !a.Notifications
 			c.Invalidate()
 		}
@@ -463,7 +573,7 @@ func (a *App) keyCap(c *ui.Context, key string) {
 
 func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
 	ui.Row(c, func() {
-		heading(c, title, 24, a.p.text).NoWrap()
+		heading(c, title, 24, a.p.text).Weight(text.Weight(800)).LineHeight(35).NoWrap()
 		if sub != "" {
 			label(c, sub, 13, a.p.subtle).Ellipsis().Layout(layout.Shrink(1))
 		}
