@@ -510,7 +510,9 @@ func (a *App) sidebar(c *ui.Context) {
 		Bg(a.p.side).Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.Right()-1, r.Y, 1, r.H), geom.Radii{}, a.p.line) }).Body(func() {
 		if a.Preview && !a.DesktopCaption {
 			ui.Row(c, func() { windowLights(c) }, layout.H(30), layout.Gap(8), layout.Padding(geom.Insets{Top: 2, Left: 4}))
-		} else {
+		} else if !a.DesktopCaption {
+			// Reserve the macOS traffic-light strip; Windows and Linux draw their
+			// caption buttons on the right, so the brand sits at the top there.
 			ui.Gap(c, 30)
 		}
 		a.observeBounds(".brand", ui.Row(c, func() {
