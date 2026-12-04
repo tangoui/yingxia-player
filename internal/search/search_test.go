@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"yingxia/internal/site"
+	"github.com/tangoui/yingxia-player/internal/site"
 )
 
 func TestConcurrencyMergeAndHealth(t *testing.T) {

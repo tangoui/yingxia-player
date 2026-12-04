@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"yingxia/internal/site"
+	"github.com/tangoui/yingxia-player/internal/site"
 )
 
 type Selection map[string]string

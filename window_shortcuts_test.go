@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"yingxia/internal/appui"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/appui"
+	"github.com/tangoui/yingxia-player/internal/store"
 )
 
 func TestWindowShortcutsWithoutMenu(t *testing.T) {

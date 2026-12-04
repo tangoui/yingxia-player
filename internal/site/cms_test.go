@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"yingxia/internal/tvbox"
+	"github.com/tangoui/yingxia-player/internal/tvbox"
 )
 
 type transportFunc func(*http.Request) (*http.Response, error)

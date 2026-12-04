@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"yingxia/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/filters"
 )
 
 const Version = 1

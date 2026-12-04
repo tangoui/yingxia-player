@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"yingxia/internal/netget"
-	"yingxia/internal/site"
+	"github.com/tangoui/yingxia-player/internal/netget"
+	"github.com/tangoui/yingxia-player/internal/site"
 )
 
 const pageSize = 6

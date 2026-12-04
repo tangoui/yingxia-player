@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"yingxia/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/filters"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/a11y"

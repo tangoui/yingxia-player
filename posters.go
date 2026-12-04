@@ -14,7 +14,7 @@ import (
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
-	"yingxia/internal/netget"
+	"github.com/tangoui/yingxia-player/internal/netget"
 )
 
 // posterLoader is accessed on the UI thread. The workers only fetch and

@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"yingxia/internal/site"
+	"github.com/tangoui/yingxia-player/internal/site"
 )
 
 type Target struct {

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"yingxia/internal/filters"
-	"yingxia/internal/iptv"
-	"yingxia/internal/playback"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/iptv"
+	"github.com/tangoui/yingxia-player/internal/playback"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/a11y"

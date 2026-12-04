@@ -5,7 +5,7 @@ import (
 	"context"
 	"time"
 
-	"yingxia/internal/site"
+	"github.com/tangoui/yingxia-player/internal/site"
 )
 
 // Rankings returns recommendations by board. A future Douban provider will

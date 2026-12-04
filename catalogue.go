@@ -15,15 +15,15 @@ import (
 	"sync"
 	"time"
 
-	"yingxia/internal/appui"
-	"yingxia/internal/discover"
-	"yingxia/internal/filters"
-	"yingxia/internal/iptv"
-	"yingxia/internal/netget"
-	"yingxia/internal/search"
-	"yingxia/internal/site"
-	"yingxia/internal/store"
-	"yingxia/internal/tvbox"
+	"github.com/tangoui/yingxia-player/internal/appui"
+	"github.com/tangoui/yingxia-player/internal/discover"
+	"github.com/tangoui/yingxia-player/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/iptv"
+	"github.com/tangoui/yingxia-player/internal/netget"
+	"github.com/tangoui/yingxia-player/internal/search"
+	"github.com/tangoui/yingxia-player/internal/site"
+	"github.com/tangoui/yingxia-player/internal/store"
+	"github.com/tangoui/yingxia-player/internal/tvbox"
 )
 
 type provider struct {

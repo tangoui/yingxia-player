@@ -15,7 +15,7 @@ import (
 	"regexp"
 	"strings"
 
-	"yingxia/internal/netget"
+	"github.com/tangoui/yingxia-player/internal/netget"
 )
 
 const maxPlaylist = 8 << 20

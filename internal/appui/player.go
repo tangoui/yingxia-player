@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"yingxia/internal/playback"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/playback"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/a11y"

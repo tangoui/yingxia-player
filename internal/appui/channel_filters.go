@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"yingxia/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/filters"
 )
 
 func (a *App) defaultChannelDimensions(channel string) []filters.Dimension {

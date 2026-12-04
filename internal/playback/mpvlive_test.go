@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango"
 	"github.com/tangoui/tango/video"

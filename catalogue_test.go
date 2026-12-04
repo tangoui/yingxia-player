@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"yingxia/internal/appui"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/appui"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/a11y"

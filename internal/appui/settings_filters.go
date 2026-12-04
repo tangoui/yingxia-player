@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	"yingxia/internal/filters"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/layout"

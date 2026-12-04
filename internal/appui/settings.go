@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/geom"

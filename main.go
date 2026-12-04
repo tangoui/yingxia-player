@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"yingxia/internal/appui"
-	"yingxia/internal/playback"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/appui"
+	"github.com/tangoui/yingxia-player/internal/playback"
+	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango"
 	"github.com/tangoui/tango/service/paths"

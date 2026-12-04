@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"yingxia/internal/appui"
-	"yingxia/internal/iptv"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/appui"
+	"github.com/tangoui/yingxia-player/internal/iptv"
+	"github.com/tangoui/yingxia-player/internal/store"
 )
 
 func (c *catalogue) loadLive(ctx context.Context, token uint64, n networkOptions, sources []store.Source) {

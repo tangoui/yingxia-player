@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"yingxia/internal/iptv"
+	"github.com/tangoui/yingxia-player/internal/iptv"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/layout"

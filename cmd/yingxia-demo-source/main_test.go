@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"yingxia/internal/site"
-	"yingxia/internal/tvbox"
+	"github.com/tangoui/yingxia-player/internal/site"
+	"github.com/tangoui/yingxia-player/internal/tvbox"
 )
 
 func testHandler() http.Handler {

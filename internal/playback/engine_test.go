@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/tangoui/tango/video"
-	"yingxia/internal/store"
+	"github.com/tangoui/yingxia-player/internal/store"
 )
 
 type fakePlayer struct {

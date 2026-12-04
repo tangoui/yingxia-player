@@ -14,7 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"yingxia/internal/netget"
+	"github.com/tangoui/yingxia-player/internal/netget"
 )
 
 const MaxConfig = 16 << 20

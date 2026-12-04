@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"yingxia/internal/filters"
-	"yingxia/internal/store"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/a11y"
@@ -22,6 +20,9 @@ import (
 	"github.com/tangoui/tango/ui/paint"
 	"github.com/tangoui/tango/ui/text"
 	"github.com/tangoui/tango/ui/theme"
+
+	"github.com/tangoui/yingxia-player/internal/filters"
+	"github.com/tangoui/yingxia-player/internal/store"
 )
 
 var categories = []string{"剧集", "电影", "综艺", "动漫", "纪录片", "短剧"}

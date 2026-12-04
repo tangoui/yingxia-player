@@ -16,8 +16,8 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 
-	"yingxia/internal/netget"
-	"yingxia/internal/tvbox"
+	"github.com/tangoui/yingxia-player/internal/netget"
+	"github.com/tangoui/yingxia-player/internal/tvbox"
 )
 
 const maxResponse = 12 << 20
