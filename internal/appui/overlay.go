@@ -301,7 +301,7 @@ func (a *App) linkDialog(c *ui.Context) {
 	field.Body(func() {
 		ui.Column(c, func() {
 			label(c, "链接", 12, a.p.muted).LineHeight(17)
-			in := ui.Input(c, &a.Link).Placeholder("粘贴链接，例如 https://…/index.m3u8").A11yLabel("链接").Layout(layout.H(40))
+			in := ui.Input(c, &a.Link).Placeholder("粘贴链接，例如 https://…/index.m3u8").A11yLabel("链接").Size(ui.Large)
 			if a.focusDialog {
 				in.Focus()
 				a.focusDialog = false
@@ -320,7 +320,7 @@ func (a *App) linkDialog(c *ui.Context) {
 			color, background, ic = hex(0x2fbf86), opacity(hex(0x2fbf86), 38), iconCheck
 		}
 		ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.PadVH(3, 10), layout.Middle(), layout.Gap(6),
-			layout.Margin(geom.Insets{Top: 9}), layout.H(31)).Radius(12).Bg(background).Body(func() {
+			layout.Margin(geom.Insets{Top: 9}), layout.H(23)).Radius(12).Bg(background).Body(func() {
 			ui.Icon(c, ic).Size(14).Color(color)
 			label(c, message, 12, color).LineHeight(17).NoWrap()
 		})

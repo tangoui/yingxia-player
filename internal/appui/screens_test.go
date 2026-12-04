@@ -227,7 +227,7 @@ func TestHeadlessPages(t *testing.T) {
 			}
 			d := ui.NewDriver(draw, ui.DriverOptions{Width: float32(width), Height: float32(height), Scale: float32(scale), Theme: TangoTheme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)})
 			img := d.Frame()
-			if name == "search" {
+			if name == "search" || name == "link" {
 				d.Key(input.KeyRight, 0)
 				img = d.Frame()
 			}

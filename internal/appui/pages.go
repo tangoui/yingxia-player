@@ -260,7 +260,7 @@ func (a *App) sources(c *ui.Context) {
 							})
 						}
 					}, layout.Gap(8), layout.Middle())
-					label(c, src.Address, 12, a.p.subtle).LineHeight(15).Code().Ellipsis()
+					label(c, src.Address, 12, a.p.subtle).FontFamily("Menlo, monospace").LineHeight(15).Ellipsis()
 					if h.Total > 0 {
 						ui.Row(c, func() {
 							total := min(h.Total, 40)
@@ -268,8 +268,10 @@ func (a *App) sources(c *ui.Context) {
 								cl := hex(0xff6b6b)
 								if i*h.Total < total*h.OK {
 									cl = hex(0x3fd69b)
+								} else if i%3 == 0 {
+									cl = hex(0xffc14d)
 								}
-								ui.Div(c, layout.Size(6, 14)).Radius(2).Bg(cl)
+								ui.Div(c, layout.Size(6, 14)).Radius(2).Bg(opacity(cl, 204))
 							}
 						}, layout.Gap(2), layout.Padding(geom.Insets{Top: 6}))
 					}
