@@ -954,15 +954,23 @@ func (a *App) episodeList(c *ui.Context, p *playerState) {
 			}
 		}
 		ui.Spacer(c)
-		if a.controlButton(c, iconSwap, "排序", 26) {
+		sortButton := ui.Div(c, layout.Dir(layout.Row), layout.H(26), layout.Middle(), layout.Gap(6))
+		hit := buttonBox(sortButton, "排序")
+		sortButton.Body(func() {
+			ui.Icon(c, iconSwap).Size(18).Color(opacity(white, 140))
+			label(c, "排序", 12, opacity(white, 140)).NoWrap()
+		})
+		if hit.Clicked {
 			p.descending = !p.descending
 			c.Invalidate()
 		}
-		label(c, "排序", 12, opacity(white, 140)).NoWrap()
 	}, layout.H(26), layout.Middle(), layout.Gap(4), layout.Margin(geom.Insets{Bottom: 10}))
 	start := p.episodeRange * pageSize
 	end := min(count, start+pageSize)
 	for row := start; row < end; row += 5 {
+		if row > start {
+			ui.Gap(c, 8)
+		}
 		ui.Row(c, func() {
 			for column := range 5 {
 				index := row + column
@@ -979,11 +987,14 @@ func (a *App) episodeList(c *ui.Context, p *playerState) {
 				}
 				a.episodeButton(c, p, index, caption, 55, 44, index < len(episodes), index >= len(episodes)-2 && count > len(episodes))
 			}
-		}, layout.Gap(8), layout.Margin(geom.Insets{Bottom: 8}))
+		}, layout.Gap(8))
 	}
 	if a.Preview && count > len(episodes) {
-		label(c, fmt.Sprintf("◷  第 %d 集预计今晚 20:00 更新", len(episodes)+1), 11.5, opacity(white, 102)).
-			Layout(layout.Margin(geom.Insets{Top: 4, Bottom: 12}))
+		ui.Row(c, func() {
+			ui.Icon(c, iconClock).Size(18).Color(opacity(white, 102))
+			label(c, fmt.Sprintf("第 %d 集预计今晚 20:00 更新", len(episodes)+1), 11.5, opacity(white, 102)).
+				LineHeight(18.4).NoWrap()
+		}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Top: 12, Left: 2, Right: 2}))
 	}
 }
 
