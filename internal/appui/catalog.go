@@ -3,6 +3,7 @@ package appui
 import (
 	"fmt"
 	"hash/fnv"
+	"image"
 	"math"
 	"slices"
 	"strconv"
@@ -390,8 +391,15 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 }
 
 func (a *App) art(c *ui.Context, m Movie, land, title bool, opts ...layout.Option) {
+	var shared image.Image
+	if a.previewArt != nil {
+		shared = a.previewArt(m, land, title)
+	}
 	ui.Div(c, append(opts, layout.Dir(layout.Stack))...).Radius(7).Clip().Paint(func(l *paint.List, r geom.Rect) {
-		remote := a.Posters[m.Poster]
+		remote := shared
+		if remote == nil {
+			remote = a.Posters[m.Poster]
+		}
 		if remote == nil && m.Poster != "" && a.Poster != nil {
 			remote = a.Poster(m.Poster)
 		}
@@ -406,7 +414,7 @@ func (a *App) art(c *ui.Context, m Movie, land, title bool, opts ...layout.Optio
 		}
 		drawPoster(l, r, m)
 	}).Body(func() {
-		if title && (a.Preview || m.Poster == "") {
+		if title && shared == nil && (a.Preview || m.Poster == "") {
 			t := m.Title
 			if !land {
 				chars := []rune(t)

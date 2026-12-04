@@ -3,8 +3,11 @@ package appui
 import (
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,23 +33,28 @@ func fixtureApp(t *testing.T) *App {
 	if err := json.Unmarshal(data, &movies); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
+	now := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
 	err = s.Update(func(st *store.State) {
 		st.Preferences.Started = true
-		for i := range 6 {
-			m := movies[[]int{3, 5, 6, 15, 18, 1}[i]]
-			e := store.Entry{Key: m.Key, Title: m.Title, Episode: i + 1, Position: float64(25 + i*8), Duration: 100, Updated: now.AddDate(0, 0, -i/2)}
-			st.History = append(st.History, e)
-			if i < 5 {
-				st.Following = append(st.Following, e)
-			}
+		for i, item := range []struct {
+			movie, episode int
+			position       float64
+			hour, minute   int
+		}{{3, 18, 62, 21, 40}, {5, 24, 18, 14, 5}, {6, 1, 81, 23, 12}, {15, 9, 40, 20, 30}, {18, 3, 100, 0, 0}, {1, 32, 100, 0, 0}} {
+			m := movies[item.movie]
+			updated := time.Date(now.Year(), now.Month(), now.Day()-i/2, item.hour, item.minute, 0, 0, now.Location())
+			st.History = append(st.History, store.Entry{Key: m.Key, Title: m.Title, Episode: item.episode, Position: item.position, Duration: 100, Updated: updated})
+		}
+		for _, item := range []struct{ movie, episode, available int }{{0, 27, 28}, {3, 17, 18}, {15, 19, 20}, {23, 22, 22}, {12, 8, 9}} {
+			m := movies[item.movie]
+			st.Following = append(st.Following, store.Entry{Key: m.Key, Title: m.Title, Episode: item.episode, Position: float64(item.episode), Duration: float64(item.available), Updated: now})
 		}
 		st.Sources = []store.Source{
 			{ID: "one", Name: "我的点播配置", Address: "https://example.com/tvbox.json", Kind: "vod", Enabled: true},
 			{ID: "two", Name: "备用仓库", Address: "https://example.org/repo.json", Kind: "vod"},
 			{ID: "live", Name: "直播 · 家庭 IPTV", Address: "https://example.net/iptv.m3u", Kind: "live"},
 		}
-		st.Queries = []string{"悬疑", "长安夜行录", "纪录片"}
+		st.Queries = []string{"雾港来信", "天工", "少年漫游记"}
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -57,13 +65,17 @@ func fixtureApp(t *testing.T) *App {
 		a.Recommended = append(a.Recommended, movies[i])
 	}
 	a.Latest = movies
-	for _, m := range movies {
-		if len(a.Local) == 8 {
-			break
-		}
+	localFiles := []string{"蓝色荒漠", "珊瑚之城", "冰下世界", "黑暗深渊", "潮汐之间", "未来海洋"}
+	localTimes := []string{"52:10", "49:32", "51:05", "50:44", "48:18", "53:20"}
+	episodes := make([]Episode, len(localFiles))
+	for i, title := range localFiles {
+		episodes[i] = Episode{Name: fmt.Sprintf("E%02d · %s", i+1, title)}
+	}
+	a.LocalFolder = "~/Movies/纪录片/深海之下"
+	for i, episode := range episodes {
 		a.Local = append(a.Local, Movie{
-			Key: "demo-" + m.Key, Title: m.Title + " · 片段", Category: "本地", Hue: m.Hue, Art: m.Art, Notes: "45:32",
-			Routes: []Route{{Name: "本地文件", Episodes: []Episode{{Name: "01 · 导演剪辑"}, {Name: "02 · 制作花絮"}}}},
+			Key: fmt.Sprintf("local-0-%d", i), Title: episode.Name, Category: "本地", Hue: 200 + i*11, Art: "wave", Notes: localTimes[i],
+			Routes: []Route{{Name: "本地文件", Episodes: episodes}},
 		})
 	}
 	a.Health["one"] = SourceHealth{32, 38, ""}
@@ -76,25 +88,31 @@ func fixtureApp(t *testing.T) *App {
 
 func TestHeadlessPages(t *testing.T) {
 	dir := os.Getenv("YINGXIA_SCREENSHOTS")
-	pages := []string{"settings", "settings-dm", "settings-keys", "settings-about", "local", "local-player", "local-info", "welcome", "import", "link", "notif", "search", "results", "fail", "mini", "home", "tv", "film", "variety", "anime", "documentary", "short", "live", "follow", "history", "sources", "settings-play", "settings-subtitle", "settings-network", "settings-storage", "player", "player-sources", "player-info", "player-danmaku", "light"}
+	pages := []string{"settings", "settings-dm", "settings-keys", "settings-about", "local", "local-player", "local-info", "welcome", "import", "link", "notif", "search", "results", "fail", "mini", "home", "tv", "film", "variety", "anime", "documentary", "short", "live", "follow", "history", "sources", "settings-play", "settings-subtitle", "settings-network", "settings-storage", "player", "player-sources", "player-info", "player-danmaku", "light", "card-hover", "nav-hover", "import-busy"}
 	for i, name := range pages {
 		t.Run(name, func(t *testing.T) {
 			a := fixtureApp(t)
+			a.previewArt = visualArtwork(t)
 			switch name {
 			case "settings", "settings-dm", "settings-keys", "settings-about", "settings-play", "settings-subtitle", "settings-network", "settings-storage":
 				a.Page = "settings"
 				a.Settings = map[string]string{"settings": "general", "settings-dm": "dm", "settings-keys": "keys", "settings-about": "about",
 					"settings-play": "play", "settings-subtitle": "subt", "settings-network": "net", "settings-storage": "store"}[name]
-			case "tv", "film", "variety", "anime", "documentary", "short":
-				a.Page = map[string]string{"tv": "剧集", "film": "电影", "variety": "综艺", "anime": "动漫", "documentary": "纪录片", "short": "短剧"}[name]
+			case "tv", "film", "card-hover", "variety", "anime", "documentary", "short":
+				a.Page = map[string]string{"tv": "剧集", "film": "电影", "card-hover": "电影", "variety": "综艺", "anime": "动漫", "documentary": "纪录片", "short": "短剧"}[name]
 			case "local-player", "local-info":
-				a.OpenMovie(a.Local[0])
+				m := a.Local[1]
+				m.Title = "深海之下"
+				a.OpenMovie(m)
+				a.Player.episode = 1
+				a.Player.position = 1040
 				if name == "local-info" {
 					a.Player.tab = "info"
 				}
 			case "player", "player-info", "player-sources", "player-danmaku", "fail", "mini":
 				a.OpenMovie(a.Recommended[0])
 				a.Player.position = 1044
+				a.Player.episode = 16
 				switch name {
 				case "player-info":
 					a.Player.tab = "info"
@@ -108,13 +126,12 @@ func TestHeadlessPages(t *testing.T) {
 				case "mini":
 					a.Player.mini = true
 				}
-			case "import":
-				a.Page = "welcome"
+			case "import", "import-busy":
 				a.openModal("import")
-				a.ImportDone = true
-				a.ImportStatus = "已导入 4 个站点"
+				a.ImportDone = name == "import"
+				a.ImportBusy = name == "import-busy"
+				a.ImportStatus = "已导入 38 个站点"
 			case "link":
-				a.Page = "welcome"
 				a.openModal("link")
 				a.Link = "https://example.com/preview.m3u8"
 			case "notif":
@@ -124,19 +141,25 @@ func TestHeadlessPages(t *testing.T) {
 				a.Query = "夜"
 			case "results":
 				a.runSearch("夜")
+			case "nav-hover":
 			case "light":
 				a.State.Preferences.Theme = "light"
 				a.State.Preferences.Accent = "jade"
 			default:
 				a.Page = name
 			}
-			d := ui.NewDriver(a.Draw, ui.DriverOptions{Width: 1360, Height: 860, Theme: TangoTheme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)})
+			width, height, scale := 1360, 860, 1
+			if dir != "" {
+				scale = 2
+			}
+			d := ui.NewDriver(a.Draw, ui.DriverOptions{Width: float32(width), Height: float32(height), Scale: float32(scale), Theme: TangoTheme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)})
 			img := d.Frame()
-			if name == "mini" {
-				d.Move(geom.Pt(1170, 745))
+			pointer := map[string]geom.Point{"mini": geom.Pt(1200, 770), "card-hover": geom.Pt(305, 360), "nav-hover": geom.Pt(106, 210)}
+			if at, ok := pointer[name]; ok {
+				d.Move(at)
 				img = d.Frame()
 			}
-			if img.Bounds().Dx() != 1360 || img.Bounds().Dy() != 860 {
+			if img.Bounds().Dx() != width*scale || img.Bounds().Dy() != height*scale {
 				t.Fatalf("wrong dimensions: %v", img.Bounds())
 			}
 			if dir != "" {
@@ -148,6 +171,46 @@ func TestHeadlessPages(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func visualArtwork(t *testing.T) func(Movie, bool, bool) image.Image {
+	t.Helper()
+	root := os.Getenv("YINGXIA_VISUAL_ART")
+	if root == "" {
+		return nil
+	}
+	cache := make(map[string]image.Image)
+	return func(m Movie, land, title bool) image.Image {
+		name := m.Key
+		switch {
+		case strings.HasPrefix(name, "preview:"):
+			shape := "portrait"
+			if land {
+				shape = "land"
+			}
+			if !title {
+				shape += "-clean"
+			}
+			name = strings.TrimPrefix(name, "preview:") + "-" + shape
+		case strings.HasPrefix(name, "local-0-"):
+		default:
+			return nil
+		}
+		img, ok := cache[name]
+		if !ok {
+			f, err := os.Open(filepath.Join(root, name+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			img, err = png.Decode(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cache[name] = img
+		}
+		return img
 	}
 }
 

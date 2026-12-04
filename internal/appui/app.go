@@ -106,6 +106,7 @@ type App struct {
 	Toast                                                       string
 	Player                                                      *playerState
 
+	previewArt                      func(Movie, bool, bool) image.Image
 	p                               palette
 	navBack, navForward             []string
 	filter                          map[string]string
