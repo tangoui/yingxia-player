@@ -77,6 +77,7 @@ func TangoTheme(light bool, accent string) *theme.Theme {
 	t.FontSize, t.LineHeight = 13, 1.35
 	t.Name = fmt.Sprintf("Yingxia/%t/%s", light, accent)
 	t.BgLayout, t.BgContainer, t.BgElevated = p.bg, p.field, p.panel
+	t.RoundShapeBounds = true
 	t.Text, t.TextHeading, t.TextSecondary, t.TextTertiary, t.TextQuaternary = p.text, p.text, p.muted, p.subtle, p.subtle
 	t.Border, t.BorderSecondary, t.TextOnPrimary = p.border, p.line, p.ink
 	rail, railBorder := hex(0x3b3b3b), hex(0x858585)
