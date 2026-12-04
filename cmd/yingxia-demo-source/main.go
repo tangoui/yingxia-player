@@ -3,6 +3,7 @@ package main
 
 import (
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -10,11 +11,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"yingxia/internal/netget"
+	"yingxia/internal/site"
 )
 
 const pageSize = 6
@@ -73,14 +76,15 @@ type cmsVideo struct {
 }
 
 type feed struct {
-	Code      int        `json:"code"`
-	Page      int        `json:"page"`
-	PageCount int        `json:"pagecount"`
-	Limit     int        `json:"limit"`
-	Total     int        `json:"total"`
-	Class     []category `json:"class,omitempty"`
-	Recommend []cmsVideo `json:"recommend,omitempty"`
-	List      []cmsVideo `json:"list"`
+	Code      int                      `json:"code"`
+	Page      int                      `json:"page"`
+	PageCount int                      `json:"pagecount"`
+	Limit     int                      `json:"limit"`
+	Total     int                      `json:"total"`
+	Class     []category               `json:"class,omitempty"`
+	Recommend []cmsVideo               `json:"recommend,omitempty"`
+	List      []cmsVideo               `json:"list"`
+	Filters   map[string][]site.Filter `json:"filters,omitempty"`
 }
 
 func main() {
@@ -179,6 +183,7 @@ func newHandler(data catalog, limit int) http.Handler {
 		}
 	}
 
+	filters := catalogueFilters(data)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /config.json", serveConfig)
 	mux.HandleFunc("GET /cms", func(w http.ResponseWriter, r *http.Request) {
@@ -202,6 +207,19 @@ func newHandler(data catalog, limit int) http.Handler {
 		}
 
 		kind := query.Get("t")
+		selected, err := decodeSelection(query.Get("ext"))
+		if err != nil {
+			http.Error(w, "无效的 ext 筛选", http.StatusBadRequest)
+			return
+		}
+		allowed := true
+		for key, value := range selected {
+			allowed = allowed && slices.ContainsFunc(filters[kind], func(dim site.Filter) bool {
+				return dim.Key == key && slices.ContainsFunc(dim.Values, func(option site.FilterValue) bool {
+					return option.Value == value
+				})
+			})
+		}
 		keyword := strings.ToLower(strings.TrimSpace(query.Get("wd")))
 		if pg, err := strconv.Atoi(query.Get("pg")); err == nil && pg > 0 {
 			result.Page = pg
@@ -210,11 +228,13 @@ func newHandler(data catalog, limit int) http.Handler {
 		if operation == "" && !query.Has("t") && !query.Has("wd") && !query.Has("pg") {
 			result.Class = data.Categories
 			result.Recommend = recommendations
+			result.Filters = filters
 		}
 
 		var matches []cmsVideo
 		for _, entry := range records {
-			if (kind == "" || entry.card.CategoryID == kind) && strings.Contains(entry.searchText, keyword) {
+			if allowed && (kind == "" || entry.card.CategoryID == kind) &&
+				strings.Contains(entry.searchText, keyword) && matchesSelection(entry.card.videoInfo, selected) {
 				item := entry.card
 				if operation == "detail" || operation == "videolist" {
 					item = entry.detail
@@ -231,6 +251,63 @@ func newHandler(data catalog, limit int) http.Handler {
 		writeJSON(w, result)
 	})
 	return mux
+}
+
+var demoDimensions = []struct {
+	key, name string
+	values    func(videoInfo) []string
+}{
+	{"class", "类型", func(v videoInfo) []string { return strings.Split(v.Genre, ",") }},
+	{"area", "地区", func(v videoInfo) []string { return []string{v.Area} }},
+	{"year", "年份", func(v videoInfo) []string { return []string{v.Year} }},
+	{"duration", "片长", func(v videoInfo) []string { return []string{v.Duration} }},
+}
+
+func catalogueFilters(data catalog) map[string][]site.Filter {
+	filters := make(map[string][]site.Filter)
+	for _, category := range data.Categories {
+		for _, dim := range demoDimensions {
+			filter := site.Filter{Key: dim.key, Name: dim.name}
+			seen := make(map[string]bool)
+			for _, item := range data.Videos {
+				if item.CategoryID != category.ID {
+					continue
+				}
+				for _, value := range dim.values(item.videoInfo) {
+					if value != "" && !seen[value] {
+						filter.Values = append(filter.Values, site.FilterValue{Name: value, Value: value})
+						seen[value] = true
+					}
+				}
+			}
+			if len(filter.Values) > 0 {
+				filters[category.ID] = append(filters[category.ID], filter)
+			}
+		}
+	}
+	return filters
+}
+
+func decodeSelection(value string) (map[string]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	data, err := base64.StdEncoding.DecodeString(value)
+	if err != nil {
+		return nil, err
+	}
+	var selection map[string]string
+	err = json.Unmarshal(data, &selection)
+	return selection, err
+}
+
+func matchesSelection(item videoInfo, selection map[string]string) bool {
+	for _, dim := range demoDimensions {
+		if value, ok := selection[dim.key]; ok && !slices.Contains(dim.values(item), value) {
+			return false
+		}
+	}
+	return true
 }
 
 func serveConfig(w http.ResponseWriter, r *http.Request) {

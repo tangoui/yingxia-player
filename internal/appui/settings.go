@@ -22,6 +22,7 @@ var settingsPages = []navItem{
 	{"general", "通用", iconSettings}, {"play", "播放", iconPlay}, {"dm", "弹幕", iconFlame},
 	{"subt", "字幕", iconSubtitles}, {"net", "片源与网络", iconDatabase},
 	{"keys", "快捷键", iconKeyboard}, {"store", "存储与数据", iconFolder}, {"about", "关于", iconInfo},
+	{channelFiltersPage, "频道与筛选", iconSettings},
 }
 
 type keyBinding struct{ id, label, value string }
@@ -50,7 +51,11 @@ func (a *App) settings(c *ui.Context) {
 				ui.Row(c, func() {
 					ui.Div(c, layout.W(190), layout.Shrink(0))
 					ui.Column(c, func() {
-						for _, item := range settingsPages {
+						sections := settingsPages[:len(settingsPages)-1]
+						if a.Settings == channelFiltersPage {
+							sections = settingsPages[len(settingsPages)-1:]
+						}
+						for _, item := range sections {
 							ui.Key(c, item.page, func() {
 								section := a.measuredBox(c, ".stsec", layout.Margin(geom.Insets{Bottom: 30}))
 								anchors[item.page] = section.ID()
@@ -321,6 +326,8 @@ func (a *App) settingBody(c *ui.Context, page string) {
 				c.Invalidate()
 			}
 		})
+	case channelFiltersPage:
+		a.settingsFilters(c)
 	case "keys":
 		a.settingsKeys(c)
 	case "store":

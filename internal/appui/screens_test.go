@@ -110,6 +110,9 @@ func fixtureApp(t *testing.T) *App {
 func TestHeadlessPages(t *testing.T) {
 	dir := os.Getenv("YINGXIA_SCREENSHOTS")
 	pages := []string{"settings", "settings-dm", "settings-keys", "settings-about", "local", "local-player", "local-info", "welcome", "import", "link", "notif", "search", "results", "fail", "mini", "home", "tv", "film", "variety", "anime", "documentary", "short", "live", "follow", "history", "sources", "settings-play", "settings-subtitle", "settings-network", "settings-storage", "player", "player-sources", "player-info", "player-danmaku", "light", "card-hover", "nav-hover", "import-busy"}
+	if os.Getenv("YINGXIA_CHANNEL_FILTER_SCREENSHOTS") != "" {
+		pages = append(pages, "settings-channel-filters", "settings-channel-values")
+	}
 	type interaction struct {
 		Selector string
 		X, Y     float32
@@ -154,6 +157,11 @@ func TestHeadlessPages(t *testing.T) {
 					"settings-play": "play", "settings-subtitle": "subt", "settings-network": "net", "settings-storage": "store"}[name]
 				if name != "settings" {
 					a.settingsJump = a.Settings
+				}
+			case "settings-channel-filters", "settings-channel-values":
+				a.Page, a.Settings = "settings", channelFiltersPage
+				if name == "settings-channel-values" {
+					a.filterEditor = filterEditor{channel: "电影", dimension: "genre", value: "科幻"}
 				}
 			case "tv", "film", "card-hover", "variety", "anime", "documentary", "short":
 				a.Page = map[string]string{"tv": "剧集", "film": "电影", "card-hover": "电影", "variety": "综艺", "anime": "动漫", "documentary": "纪录片", "short": "短剧"}[name]

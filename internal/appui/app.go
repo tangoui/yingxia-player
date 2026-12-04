@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"yingxia/internal/filters"
 	"yingxia/internal/store"
 
 	"github.com/tangoui/tango/ui"
@@ -24,7 +25,8 @@ type Movie struct {
 	Progress                                                                 float32
 	References                                                               []Reference
 	Key, Title, Category, Year, Area, Tags, Notes, Description, Cast, Poster string
-	Site, ID                                                                 string
+	Site, ID, EpisodeStatus                                                  string
+	EpisodeCount                                                             int
 	Score                                                                    float64
 	Hue                                                                      int
 	Art                                                                      string
@@ -81,6 +83,10 @@ type SourceHealth struct {
 
 type App struct {
 	ChannelBusy                                                 bool
+	ChannelRemote, ChannelRemoteSort                            bool
+	ChannelStatus                                               string
+	ChannelFiltered                                             []Movie
+	ChannelDimensions                                           map[string][]filters.Dimension
 	Channels                                                    map[string][]Movie
 	LocalFolder                                                 string
 	searchAt                                                    time.Time
@@ -115,7 +121,8 @@ type App struct {
 	settingsScrolled                bool
 	p                               palette
 	navBack, navForward             []string
-	filter                          map[string]string
+	filter                          filters.Selection
+	filterEditor                    filterEditor
 	focusSearch, focusDialog        bool
 	hero                            int
 	heroAt, heroPausedAt            time.Time
@@ -130,7 +137,7 @@ type App struct {
 func New(s *store.Store) *App {
 	a := &App{Store: s, State: s.Snapshot(), Page: "home", Settings: "general",
 		Health: map[string]SourceHealth{}, liveStars: map[int]bool{},
-		filter: map[string]string{}, resultCategory: "全部"}
+		filter: filters.Selection{}, resultCategory: "全部"}
 	if !a.State.Preferences.Started {
 		a.Page = "welcome"
 	} else {

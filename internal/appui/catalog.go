@@ -12,9 +12,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"yingxia/internal/filters"
 	"yingxia/internal/store"
 
 	"github.com/tangoui/tango/ui"
+	"github.com/tangoui/tango/ui/a11y"
 	"github.com/tangoui/tango/ui/geom"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
@@ -461,44 +463,30 @@ func (a *App) channel(c *ui.Context) {
 		count = 4
 	}
 	a.pageHead(c, title, fmt.Sprintf("已汇集 %d 个片源", count), nil)
-	tags := []string{"全部"}
-	for _, m := range movies {
-		for _, tag := range strings.Split(m.Tags, " · ") {
-			if tag != "" && !slices.Contains(tags, tag) && len(tags) < 24 {
-				tags = append(tags, tag)
+	dimensions := a.channelDimensions(a.Page)
+	visible := slices.DeleteFunc(dimensions, func(dim filters.Dimension) bool { return dim.Hidden || len(dim.Values) == 0 })
+	if len(visible) > 0 {
+		a.measuredBox(c, ".filters", layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 8})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
+			for _, dim := range visible {
+				ui.Key(c, dim.Key, func() { a.filterRow(c, dim) })
 			}
-		}
-	}
-	a.measuredBox(c, ".filters", layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 8})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
-		a.filterRow(c, "类型", tags)
-		a.filterRow(c, "地区", []string{"全部", "内地", "美国", "韩国", "日本", "英国", "台湾"})
-		a.filterRow(c, "年份", []string{"全部", "2026", "2025", "2024", "更早"})
-		a.filterRow(c, "排序", []string{"综合", "最新", "最热", "评分"})
-	})
-	movies = slices.DeleteFunc(movies, func(m Movie) bool {
-		return a.filter["类型"] != "" && a.filter["类型"] != "全部" && !strings.Contains(m.Tags, a.filter["类型"]) ||
-			a.filter["地区"] != "" && a.filter["地区"] != "全部" && m.Area != a.filter["地区"] ||
-			a.filter["年份"] != "" && a.filter["年份"] != "全部" && m.Year != a.filter["年份"] &&
-				!(a.filter["年份"] == "更早" && m.Year != "" && m.Year < "2024")
-	})
-	switch a.filter["排序"] {
-	case "最新":
-		slices.SortStableFunc(movies, func(x, y Movie) int { return strings.Compare(y.Year, x.Year) })
-	case "评分", "最热":
-		slices.SortStableFunc(movies, func(x, y Movie) int {
-			if x.Score > y.Score {
-				return -1
-			}
-			if x.Score < y.Score {
-				return 1
-			}
-			return 0
 		})
+	}
+	selected := a.ChannelSelection()
+	if a.ChannelRemote {
+		movies = slices.Clone(a.ChannelFiltered)
+	} else {
+		movies = slices.DeleteFunc(movies, func(m Movie) bool { return !m.MatchesFilters(selected) })
+	}
+	if !a.ChannelRemoteSort {
+		SortChannelMovies(movies, selected[filters.Sort])
 	}
 	if len(movies) == 0 {
 		message := "没有符合条件的影片"
 		if a.ChannelBusy || a.HomeBusy {
 			message = "正在读取分类…"
+		} else if a.ChannelStatus != "" {
+			message = a.ChannelStatus
 		}
 		a.empty(c, message)
 		return
@@ -506,25 +494,63 @@ func (a *App) channel(c *ui.Context) {
 	a.grid(c, movies, false)
 }
 
-func (a *App) filterRow(c *ui.Context, name string, values []string) {
+func (a *App) filterRow(c *ui.Context, dim filters.Dimension) {
 	ui.Row(c, func() {
-		label(c, name, 12, a.p.subtle).Layout(layout.W(46))
-		for i, v := range values {
-			if a.chip(c, v, a.filter[name] == v || i == 0 && a.filter[name] == "") {
-				a.filter[name] = v
-				c.Invalidate()
-			}
+		label(c, dim.Name, 12, a.p.subtle).Ellipsis().Layout(layout.W(46))
+		current := a.filter[dim.Key]
+		if !slices.Contains(dim.Values, current) {
+			current = ""
+		}
+		show := func(label, value string) {
+			ui.Key(c, value, func() {
+				if a.namedChip(c, label, current == value, dim.Name+"："+label) && current != value {
+					if value == "" {
+						delete(a.filter, dim.Key)
+					} else {
+						a.filter[dim.Key] = value
+					}
+					if a.Actions.Channel != nil {
+						a.Actions.Channel(a.Page)
+					}
+					c.Invalidate()
+				}
+			})
+		}
+		all := "全部"
+		if dim.Key == filters.Sort {
+			all = "综合"
+		}
+		show(all, "")
+		for _, value := range dim.Values {
+			show(value, value)
 		}
 	}, layout.WrapItems(), layout.Middle(), layout.Gap(6), layout.PadVH(5, 0))
 }
 
 func (a *App) chip(c *ui.Context, s string, active bool) bool {
+	return a.namedChip(c, s, active, "")
+}
+
+func (a *App) namedChip(c *ui.Context, s string, active bool, name string) bool {
 	b := ui.Div(c, layout.H(26), layout.PadVH(0, 11), layout.Center(), layout.Shrink(0)).Radius(13)
 	col := a.p.muted
+	clicked, hover := false, false
+	if name != "" {
+		hit := buttonBox(b, name)
+		clicked, hover = hit.Clicked, hit.Hovered || hit.FocusVisible
+		b.A11y(func(node *a11y.Node) {
+			node.States |= a11y.Toggleable
+			if active {
+				node.States |= a11y.Pressed
+			}
+		})
+	} else {
+		clicked, hover = b.Clicked(), b.Hovered()
+	}
 	if active {
 		b.Bg(opacity(a.p.accent, 41))
 		col = a.p.accent
-	} else if b.Hovered() {
+	} else if hover {
 		b.Bg(a.p.hover)
 	}
 	b.Body(func() {
@@ -533,7 +559,7 @@ func (a *App) chip(c *ui.Context, s string, active bool) bool {
 			title.Weight(text.Semibold)
 		}
 	})
-	return b.Clicked()
+	return clicked
 }
 
 func (a *App) pill(c *ui.Context, s string, accent bool) {

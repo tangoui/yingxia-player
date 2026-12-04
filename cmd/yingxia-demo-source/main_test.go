@@ -146,3 +146,37 @@ func TestEmbeddedCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryFiltersBeforePagination(t *testing.T) {
+	data := catalog{
+		Categories: []category{{ID: "1", Name: "电影"}, {ID: "2", Name: "纪录片"}},
+		Videos: []video{
+			{videoInfo: videoInfo{ID: "1", CategoryID: "1", Title: "公路", Genre: "纪录", Area: "美国"}},
+			{videoInfo: videoInfo{ID: "2", CategoryID: "1", Title: "未来", Genre: "科幻,冒险", Area: "日本"}},
+			{videoInfo: videoInfo{ID: "3", CategoryID: "2", Title: "深海", Genre: "自然", Area: "日本"}},
+		},
+	}
+	server := httptest.NewServer(newHandler(data, 1))
+	defer server.Close()
+	cms, err := site.NewCMS(tvbox.Site{Type: 1, API: server.URL + "/cms"}, server.Client(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := cms.Home(t.Context())
+	if err != nil || len(home.Filters["1"]) < 2 || len(home.Filters["2"]) == 0 {
+		t.Fatalf("home filters: %+v, %v", home.Filters, err)
+	}
+	page, err := cms.FilteredCategory(t.Context(), "1", 1, map[string]string{"class": "冒险", "area": "日本"})
+	if err != nil || page.TotalPages != 1 || len(page.Videos) != 1 || page.Videos[0].ID != "2" {
+		t.Fatalf("filtered page: %+v, %v", page, err)
+	}
+	page, err = cms.FilteredCategory(t.Context(), "1", 1, map[string]string{"class": "自然"})
+	if err != nil || page.TotalPages != 0 || len(page.Videos) != 0 {
+		t.Fatalf("empty filtered page: %+v, %v", page, err)
+	}
+	result := httptest.NewRecorder()
+	newHandler(data, 1).ServeHTTP(result, httptest.NewRequest("GET", "/cms?t=1&ext=invalid!", nil))
+	if result.Code != http.StatusBadRequest {
+		t.Fatalf("invalid ext status: %d", result.Code)
+	}
+}

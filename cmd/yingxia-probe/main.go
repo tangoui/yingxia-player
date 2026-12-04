@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"time"
 
 	"yingxia/internal/site"
@@ -104,6 +105,30 @@ func probe(ctx context.Context, out io.Writer, s site.Provider, timeout time.Dur
 		return fmt.Errorf("分类没有影片")
 	}
 	fmt.Fprintf(out, "  分类第 1 页 · %d 部影片\n", len(page.Videos))
+	for _, category := range home.Categories {
+		if dimensions := home.Filters[category.ID]; len(dimensions) > 0 {
+			names := make([]string, 0, len(dimensions))
+			for _, dimension := range dimensions {
+				names = append(names, dimension.Name)
+			}
+			fmt.Fprintf(out, "  %s筛选 · %s\n", category.Name, strings.Join(names, "、"))
+		}
+	}
+	if dimensions := home.Filters[id]; len(dimensions) > 0 {
+		filter := dimensions[0]
+		value := filter.Values[0]
+		filtered, err := measure(ctx, out, "分类筛选", timeout, func(ctx context.Context) (site.Page, error) {
+			return s.FilteredCategory(ctx, id, 1, map[string]string{filter.Key: value.Value})
+		})
+		if err != nil {
+			return err
+		}
+		titles := make([]string, 0, len(filtered.Videos))
+		for _, item := range filtered.Videos {
+			titles = append(titles, item.Title)
+		}
+		fmt.Fprintf(out, "  %s = %s · %d 部影片 · %s\n", filter.Name, value.Name, len(filtered.Videos), strings.Join(titles, "、"))
+	}
 	video, err := measure(ctx, out, "详情", timeout, func(ctx context.Context) (site.Video, error) { return s.Detail(ctx, page.Videos[0].ID) })
 	if err != nil {
 		return err

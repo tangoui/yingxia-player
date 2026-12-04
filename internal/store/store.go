@@ -12,19 +12,22 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"yingxia/internal/filters"
 )
 
 const Version = 1
 const MaxBackup = 16 << 20
 
 type Preferences struct {
-	Theme    string            `json:"theme"`
-	Accent   string            `json:"accent"`
-	Language string            `json:"language"`
-	Douban   bool              `json:"douban"`
-	Started  bool              `json:"started"`
-	Options  map[string]string `json:"options,omitempty"`
-	Keys     map[string]string `json:"keys,omitempty"`
+	ChannelFilters filters.Preferences `json:"channel_filters,omitzero"`
+	Theme          string              `json:"theme"`
+	Accent         string              `json:"accent"`
+	Language       string              `json:"language"`
+	Douban         bool                `json:"douban"`
+	Started        bool                `json:"started"`
+	Options        map[string]string   `json:"options,omitempty"`
+	Keys           map[string]string   `json:"keys,omitempty"`
 }
 
 type Source struct {
@@ -70,6 +73,7 @@ func defaults() State {
 }
 
 func (s State) clone() State {
+	s.Preferences.ChannelFilters = s.Preferences.ChannelFilters.Clone()
 	s.Preferences.Options = maps.Clone(s.Preferences.Options)
 	s.Preferences.Keys = maps.Clone(s.Preferences.Keys)
 	s.Sources = slices.Clone(s.Sources)
@@ -187,6 +191,9 @@ func decode(data []byte) (State, error) {
 func validate(state State) error {
 	if state.Version != Version {
 		return fmt.Errorf("不支持的备份版本 %d", state.Version)
+	}
+	if err := state.Preferences.ChannelFilters.Validate(); err != nil {
+		return err
 	}
 	ids := make(map[string]bool)
 	for _, source := range state.Sources {

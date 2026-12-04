@@ -3,6 +3,7 @@ package site
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
@@ -49,12 +50,16 @@ func (s *CMS) Home(ctx context.Context) (Home, error) {
 		return Home{}, err
 	}
 	var categories []Category
+	filters := make(map[string][]Filter)
 	for _, cat := range f.categories {
 		if len(s.categories) == 0 || s.categories[cat.Name] {
 			categories = append(categories, cat)
+			if len(f.filters[cat.ID]) > 0 {
+				filters[cat.ID] = f.filters[cat.ID]
+			}
 		}
 	}
-	result := Home{Categories: categories, Recommended: f.recommended, Latest: f.page.Videos}
+	result := Home{Categories: categories, Filters: filters, Recommended: f.recommended, Latest: f.page.Videos}
 	if len(result.Recommended) == 0 {
 		result.Recommended = f.page.Videos
 	}
@@ -69,7 +74,18 @@ func (s *CMS) Home(ctx context.Context) (Home, error) {
 }
 
 func (s *CMS) Category(ctx context.Context, id string, page int) (Page, error) {
+	return s.FilteredCategory(ctx, id, page, nil)
+}
+
+func (s *CMS) FilteredCategory(ctx context.Context, id string, page int, filters map[string]string) (Page, error) {
 	query := url.Values{"ac": {s.operation(false)}, "pg": {strconv.Itoa(max(1, page))}}
+	if len(filters) > 0 {
+		data, err := json.Marshal(filters)
+		if err != nil {
+			return Page{}, err
+		}
+		query.Set("ext", base64.StdEncoding.EncodeToString(data))
+	}
 	if id != "" {
 		query.Set("t", id)
 	}
@@ -129,6 +145,7 @@ func (s *CMS) operation(detail bool) string {
 
 type feed struct {
 	categories  []Category
+	filters     map[string][]Filter
 	recommended []Video
 	page        Page
 }
@@ -187,6 +204,8 @@ type jsonVideo struct {
 	Desc     scalar `json:"vod_content"`
 	Actor    scalar `json:"vod_actor"`
 	Director scalar `json:"vod_director"`
+	Total    scalar `json:"vod_total"`
+	IsEnd    scalar `json:"vod_isend"`
 	PlayFrom scalar `json:"vod_play_from"`
 	PlayURL  scalar `json:"vod_play_url"`
 }
@@ -201,8 +220,9 @@ func decodeJSON(data []byte, base *url.URL) (feed, error) {
 			ID   scalar `json:"type_id"`
 			Name scalar `json:"type_name"`
 		} `json:"class"`
-		List      []jsonVideo `json:"list"`
-		Recommend []jsonVideo `json:"recommend"`
+		List      []jsonVideo     `json:"list"`
+		Recommend []jsonVideo     `json:"recommend"`
+		Filters   json.RawMessage `json:"filters"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return feed{}, fmt.Errorf("CMS JSON: %w", err)
@@ -216,6 +236,7 @@ func decodeJSON(data []byte, base *url.URL) (feed, error) {
 	}
 	f.page.Videos = convertJSON(raw.List, base)
 	f.recommended = convertJSON(raw.Recommend, base)
+	f.filters = decodeFilters(raw.Filters)
 	return f, nil
 }
 
@@ -227,7 +248,13 @@ func convertJSON(records []jsonVideo, base *url.URL) []Video {
 		}
 		m := Video{ID: string(v.ID), Title: string(v.Name), Category: string(v.Category), Year: string(v.Year),
 			Area: string(v.Area), Genre: string(v.Genre), Poster: webAddress(base, string(v.Poster)),
-			Remarks: string(v.Notes), Description: plainText(string(v.Desc)), Cast: string(v.Actor), Director: string(v.Director)}
+			Remarks: string(v.Notes), Description: plainText(string(v.Desc)), Cast: string(v.Actor), Director: string(v.Director), EpisodeCount: max(0, v.Total.integer())}
+		switch v.IsEnd {
+		case "1":
+			m.Status = "已完结"
+		case "0":
+			m.Status = "连载中"
+		}
 		names := strings.Split(string(v.PlayFrom), "$$$")
 		for i, value := range strings.Split(string(v.PlayURL), "$$$") {
 			name := fmt.Sprintf("线路 %d", i+1)
@@ -253,6 +280,7 @@ func decodeXML(data []byte, base *url.URL) (feed, error) {
 				ID       string `xml:"id"`
 				Name     string `xml:"name"`
 				Category string `xml:"type"`
+				Genre    string `xml:"class"`
 				Year     string `xml:"year"`
 				Area     string `xml:"area"`
 				Poster   string `xml:"pic"`
@@ -284,7 +312,7 @@ func decodeXML(data []byte, base *url.URL) (feed, error) {
 		if v.ID == "" || v.Name == "" {
 			continue
 		}
-		m := Video{ID: v.ID, Title: v.Name, Category: v.Category, Year: v.Year, Area: v.Area, Poster: webAddress(base, v.Poster),
+		m := Video{ID: v.ID, Title: v.Name, Category: v.Category, Year: v.Year, Area: v.Area, Genre: v.Genre, Poster: webAddress(base, v.Poster),
 			Remarks: v.Notes, Description: plainText(v.Desc), Cast: v.Actor, Director: v.Director}
 		for i, dd := range v.Links {
 			name := dd.Name

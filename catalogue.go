@@ -17,6 +17,7 @@ import (
 
 	"yingxia/internal/appui"
 	"yingxia/internal/discover"
+	"yingxia/internal/filters"
 	"yingxia/internal/netget"
 	"yingxia/internal/search"
 	"yingxia/internal/site"
@@ -26,6 +27,7 @@ import (
 
 type provider struct {
 	categories         []site.Category
+	filters            map[string][]site.Filter
 	configID, id, name string
 	searchable         bool
 	api                site.Provider
@@ -213,7 +215,7 @@ func (c *catalogue) reload() {
 	}
 	c.cancelSearch()
 	c.cancelChannel()
-	c.view.Channels = nil
+	c.view.Channels, c.view.ChannelDimensions = nil, nil
 	c.reloadID++
 	token := c.reloadID
 	n, err := c.network(c.view.State.Preferences)
@@ -283,9 +285,16 @@ func (c *catalogue) reload() {
 			return
 		}
 		var recommended, latest []appui.Movie
+		channelFilters := make(map[string][][]site.Filter)
 		for i, home := range homes {
 			p := providers[i]
-			providers[i].categories = home.Categories
+			providers[i].categories, providers[i].filters = home.Categories, home.Filters
+			for _, cat := range home.Categories {
+				channel := category(cat.Name, "")
+				if dims := home.Filters[cat.ID]; appui.IsChannel(channel) && len(dims) != 0 {
+					channelFilters[channel] = append(channelFilters[channel], dims)
+				}
+			}
 			status := health[p.configID]
 			if c.engine.Health(p.id).Err == nil {
 				status.OK++
@@ -306,6 +315,10 @@ func (c *catalogue) reload() {
 			c.view.Recommended = uniqueMovies(recommended)
 			c.view.Latest = uniqueMovies(latest)
 			c.view.Health, c.view.HomeBusy = health, false
+			c.view.ChannelDimensions = make(map[string][]filters.Dimension, len(channelFilters))
+			for channel, sources := range channelFilters {
+				c.view.ChannelDimensions[channel] = filters.Merge(filters.Defaults(channel, time.Now()), sources...)
+			}
 			if len(providers) == 0 && len(health) > 0 {
 				c.view.HomeStatus = "没有读取到 CMS 站点，可在片源管理查看状态"
 			}
@@ -320,33 +333,82 @@ func (c *catalogue) reload() {
 func (c *catalogue) cancelChannel() {
 	if c.channelStop != nil {
 		c.channelStop()
+		c.channelStop = nil
 	}
 	c.channelID++
-	c.view.ChannelBusy = false
+	c.view.ChannelBusy, c.view.ChannelRemote, c.view.ChannelRemoteSort = false, false, false
+	c.view.ChannelFiltered, c.view.ChannelStatus = nil, ""
+}
+
+type categoryRequest struct {
+	provider   provider
+	categoryID string
+	remote     map[string]string
+	local      filters.Selection
+	remoteSort bool
 }
 
 func (c *catalogue) channel(channel string) {
 	c.cancelChannel()
-	if !appui.IsChannel(channel) || c.view.Channels[channel] != nil {
+	if !appui.IsChannel(channel) {
 		return
 	}
-	type categoryRequest struct {
-		provider provider
-		category site.Category
-	}
+	selected := c.view.ChannelSelection()
 	var requests []categoryRequest
+	var requiresServer, remoteSort bool
+	queryable := make(map[string]bool)
 	for _, p := range c.providers {
 		for _, cat := range p.categories {
-			if category(cat.Name, "") == channel {
-				requests = append(requests, categoryRequest{p, cat})
+			if category(cat.Name, "") != channel {
+				continue
 			}
+			queryable[p.id] = true
+			source := p.filters[cat.ID]
+			remote, local, include := filters.Resolve(selected, source)
+			if !include {
+				requiresServer = true
+				continue
+			}
+			sortValues, _, _ := filters.Resolve(filters.Selection{filters.Sort: selected[filters.Sort]}, source)
+			sortedBySource := selected[filters.Sort] != "" && len(sortValues) != 0
+			requiresServer = requiresServer || len(remote) > 0
+			remoteSort = remoteSort || sortedBySource
+			requests = append(requests, categoryRequest{p, cat.ID, remote, local, sortedBySource})
 		}
+	}
+	c.view.ChannelRemote, c.view.ChannelRemoteSort = requiresServer, remoteSort
+	if !requiresServer && c.view.Channels[channel] != nil {
+		return
 	}
 	if len(requests) == 0 {
 		return
 	}
+	var fallback []appui.Movie
+	if requiresServer {
+		// Providers without a matching category can still contribute homepage
+		// entries where the selected dimensions are available in local metadata.
+		_, local, include := filters.Resolve(selected, nil)
+		if include {
+			for _, group := range [][]appui.Movie{c.view.Recommended, c.view.Latest} {
+				for _, m := range group {
+					if m.Category == channel && !queryable[m.Site] && m.MatchesFilters(local) {
+						fallback = append(fallback, m)
+					}
+				}
+			}
+			appui.SortChannelMovies(fallback, selected[filters.Sort])
+			c.view.ChannelFiltered = uniqueMovies(slices.Clone(fallback))
+		}
+	} else {
+		// Cache the unfiltered page. The view applies local predicates immediately,
+		// including changes made while that request is in flight.
+		for i := range requests {
+			requests[i].local = nil
+		}
+	}
 	n, err := c.network(c.view.State.Preferences)
 	if err != nil {
+		c.view.ChannelStatus = err.Error()
 		return
 	}
 	token := c.channelID
@@ -355,38 +417,55 @@ func (c *catalogue) channel(channel string) {
 	c.view.ChannelBusy = true
 	go func() {
 		defer cancel()
-		results := parallel(ctx, len(requests), n.limit, func(ctx context.Context, i int) []appui.Movie {
+		type categoryResult struct {
+			movies []appui.Movie
+			err    error
+		}
+		results := parallel(ctx, len(requests), n.limit, func(ctx context.Context, i int) categoryResult {
 			req := requests[i]
 			child, stop := context.WithTimeout(ctx, n.timeout)
 			defer stop()
-			page, err := req.provider.api.Category(child, req.category.ID, 1)
+			page, err := req.provider.api.FilteredCategory(child, req.categoryID, 1, req.remote)
 			if err != nil {
-				return nil
+				return categoryResult{err: err}
 			}
-			movies := make([]appui.Movie, 0, len(page.Videos))
+			var movies []appui.Movie
 			for _, item := range page.Videos {
 				m := toMovie(req.provider, item)
 				m.Category = channel
-				movies = append(movies, m)
+				if m.MatchesFilters(req.local) {
+					movies = append(movies, m)
+				}
 			}
-			return movies
+			if remoteSort && !req.remoteSort {
+				appui.SortChannelMovies(movies, selected[filters.Sort])
+			}
+			return categoryResult{movies: movies}
 		})
 		if ctx.Err() != nil {
 			return
 		}
-		var movies []appui.Movie
+		movies := make([]appui.Movie, 0, len(fallback))
+		ok := false
 		for _, result := range results {
-			movies = append(movies, result...)
+			movies = append(movies, result.movies...)
+			ok = ok || result.err == nil
 		}
+		movies = uniqueMovies(append(movies, fallback...))
 		c.post(func() {
 			if token != c.channelID {
 				return
 			}
-			if c.view.Channels == nil {
-				c.view.Channels = map[string][]appui.Movie{}
+			if !ok {
+				c.view.ChannelStatus = "暂时无法读取分类"
+			} else if !requiresServer {
+				if c.view.Channels == nil {
+					c.view.Channels = map[string][]appui.Movie{}
+				}
+				c.view.Channels[channel] = movies
 			}
-			if len(movies) > 0 {
-				c.view.Channels[channel] = uniqueMovies(movies)
+			if requiresServer {
+				c.view.ChannelFiltered = movies
 			}
 			c.view.ChannelBusy = false
 		})
@@ -578,7 +657,7 @@ var tagSeparators = regexp.MustCompile("[/,，|]+")
 func toMovie(p provider, v site.Video) appui.Movie {
 	m := appui.Movie{Key: p.id + ":" + v.ID, Site: p.id, ID: v.ID, Title: v.Title, Category: category(v.Category, v.Genre),
 		Year: v.Year, Area: v.Area, Tags: tagSeparators.ReplaceAllString(v.Genre, " · "), Poster: v.Poster,
-		Description: v.Description, Cast: v.Cast, Notes: v.Remarks,
+		Description: v.Description, Cast: v.Cast, Notes: v.Remarks, EpisodeCount: v.EpisodeCount, EpisodeStatus: v.Status,
 		References: []appui.Reference{{SiteID: p.id, VideoID: v.ID, SiteName: p.name}}}
 	for _, r := range v.Routes {
 		route := appui.Route{Site: p.name, Name: r.Name}
