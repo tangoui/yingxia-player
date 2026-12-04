@@ -239,7 +239,12 @@ func (a *App) player(c *ui.Context) {
 		a.mini(c, p)
 		return
 	}
-	frame := ui.Div(c, fillBounds(), layout.Dir(layout.Row)).Bg(stage)
+	bounds := fillBounds()
+	if a.DesktopCaption {
+		a.desktopPlayerTitleBar(c, p)
+		bounds = layout.Abs(0, topHeight, 0, 0)
+	}
+	frame := ui.Div(c, bounds, layout.Dir(layout.Row)).Bg(stage)
 	frame.Opacity(c.AnimFrom(frame.ID(), "open", 0, 1, playerTransition)).Body(func() {
 		ui.Column(c, func() {
 			a.stage(c, p)
@@ -320,7 +325,7 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 				})
 			})
 		}
-		if a.Preview {
+		if a.Preview && !a.DesktopCaption {
 			ui.Row(c, func() { windowLights(c) }, layout.Abs(16, 16, layout.Unset, layout.Unset), layout.Gap(8))
 		}
 		if !p.playing && !p.failed {
@@ -332,36 +337,57 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 	})
 }
 
-func (a *App) playerChrome(c *ui.Context, p *playerState) {
-	ui.Div(c, layout.Abs(0, 0, 0, layout.Unset), layout.H(86)).Paint(func(l *paint.List, r geom.Rect) {
-		l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
-			paint.Stop{Offset: 0, Color: opacity(black, 166)}, paint.Stop{Offset: 1, Color: opacity(black, 0)})
+func (a *App) desktopPlayerTitleBar(c *ui.Context, p *playerState) {
+	ui.ConfigProvider(c).Components(theme.Components{TitleBar: theme.TitleBarToken{
+		Bg: stage, ControlColor: opacity(white, 218), ControlInactive: opacity(white, 140),
+		ControlHoverBg: opacity(white, 31), ControlActiveBg: opacity(white, 50),
+	}}).Body(func() {
+		a.desktopTitleBar(c).Menu(func() { a.playerTitle(c, p) }).
+			Tools(func() { ui.Row(c, func() { a.playerSourceLabel(c, p) }, layout.Middle(), layout.Gap(8)) }).
+			Layout(layout.Abs(0, 0, 0, layout.Unset)).Action()
 	})
-	ui.Row(c, func() {
-		back := ui.Div(c, layout.Size(32, 32), layout.Center()).Radius(16).Bg(opacity(white, 26))
-		hit := buttonBox(back, "返回")
-		if hit.Hovered {
-			back.Bg(opacity(white, 51))
-		}
-		back.Body(func() { ui.Icon(c, iconLeft).Size(18).Color(white) })
-		if hit.Clicked {
-			c.SetFocus(0)
-			a.ClosePlayer()
-			c.Invalidate()
-		}
+}
+
+func (a *App) playerChrome(c *ui.Context, p *playerState) {
+	if !a.DesktopCaption {
+		ui.Div(c, layout.Abs(0, 0, 0, layout.Unset), layout.H(86)).Paint(func(l *paint.List, r geom.Rect) {
+			l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
+				paint.Stop{Offset: 0, Color: opacity(black, 166)}, paint.Stop{Offset: 1, Color: opacity(black, 0)})
+		})
 		ui.Row(c, func() {
-			label(c, p.movie.Title, 16, white).Weight(text.Semibold).Ellipsis()
-			label(c, p.episodeName(), 13, opacity(white, 153)).Ellipsis()
-		}, layout.Gap(8), layout.Middle())
-		ui.Spacer(c)
-		ui.Div(c, layout.PadVH(3, 6), layout.Center()).Radius(5).Border(1, opacity(white, 77)).
-			Body(func() { heading(c, p.quality, 10.5, white).LetterSpacing(.5).NoWrap() })
-		if p.route < len(p.movie.Routes) {
-			route := p.movie.Routes[p.route]
-			label(c, strings.Trim(route.Site+" · "+route.Name, " ·"), 12, opacity(white, 179)).Ellipsis()
-		}
-	}, layout.Abs(84, 14, 18, layout.Unset), layout.Middle(), layout.Gap(12))
+			a.playerTitle(c, p)
+			ui.Spacer(c)
+			a.playerSourceLabel(c, p)
+		}, layout.Abs(84, 14, 18, layout.Unset), layout.Middle(), layout.Gap(12))
+	}
 	a.controls(c, p, false)
+}
+
+func (a *App) playerTitle(c *ui.Context, p *playerState) {
+	back := ui.Div(c, layout.Size(32, 32), layout.Center()).Radius(16).Bg(opacity(white, 26))
+	hit := buttonBox(back, "返回")
+	if hit.Hovered {
+		back.Bg(opacity(white, 51))
+	}
+	back.Body(func() { ui.Icon(c, iconLeft).Size(18).Color(white) })
+	if hit.Clicked {
+		c.SetFocus(0)
+		a.ClosePlayer()
+		c.Invalidate()
+	}
+	ui.Row(c, func() {
+		label(c, p.movie.Title, 16, white).Weight(text.Semibold).Ellipsis()
+		label(c, p.episodeName(), 13, opacity(white, 153)).Ellipsis()
+	}, layout.Gap(8), layout.Middle())
+}
+
+func (a *App) playerSourceLabel(c *ui.Context, p *playerState) {
+	ui.Div(c, layout.PadVH(3, 6), layout.Center()).Radius(5).Border(1, opacity(white, 77)).
+		Body(func() { heading(c, p.quality, 10.5, white).LetterSpacing(.5).NoWrap() })
+	if p.route < len(p.movie.Routes) {
+		route := p.movie.Routes[p.route]
+		label(c, strings.Trim(route.Site+" · "+route.Name, " ·"), 12, opacity(white, 179)).Ellipsis()
+	}
 }
 
 func (p *playerState) duration() float64 {

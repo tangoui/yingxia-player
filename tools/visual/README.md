@@ -8,7 +8,7 @@ tools/visual/run.sh /path/to/prototype-v2.html /path/to/report /path/to/first-ro
 
 命令捕获原有 38 个状态和新增 38 个交互状态。原型由无头 Edge 渲染，影匣由 Tango Driver 渲染。两边以相同的逻辑窗口和 2 倍倍率截图。播放页共用冻结的模拟视频帧，帧直接取自原型的 canvas 像素。第三个参数可选，用于在并排图和分数表里链接第一轮结果。编译或截图中断时保留上一轮报告。再次捕获时可用 `YINGXIA_VISUAL_REUSE_ART=1` 复用报告目录内已生成的程序海报。
 
-- `index.html` 包含并排图、差异热力图、第一轮和第二轮分数。
+- `index.html` 包含并排图、差异热力图、第一轮和第二轮分数，以及通过 Tango Driver 模拟的 Windows 深浅色顶栏截图。
 - `scores.json` 记录任一 RGB 通道相差超过 8 的像素占比、任意非零差异比例和最大通道差均值。
 - `prototype/bounds.json` 和 `tango/bounds.json` 记录各控件的 x、y、宽、高，单位为逻辑像素。
 - `positions.json` 列出每个状态的最大坐标差和失败明细。传入第一轮目录后，工具也会逐项复核第一轮的原型坐标，结果在 `positions-first-round.json`。坐标缺失或任一分量相差超过 2 个逻辑像素时，工具在写出结果后返回失败。

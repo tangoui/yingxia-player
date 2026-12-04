@@ -80,6 +80,11 @@ func TangoTheme(light bool, accent string) *theme.Theme {
 	t.Text, t.TextHeading, t.TextSecondary, t.TextTertiary, t.TextQuaternary = p.text, p.text, p.muted, p.subtle, p.subtle
 	t.Border, t.BorderSecondary, t.TextOnPrimary = p.border, p.line, p.ink
 	return t.Override(theme.Components{
+		TitleBar: theme.TitleBarToken{
+			Height: topHeight, PaddingInline: pageInset, Gap: 8, Bg: p.bg, BorderColor: theme.Transparent,
+			ControlColor: p.muted, ControlInactive: p.subtle, ControlHoverBg: p.hover, ControlActiveBg: p.border,
+			CloseHoverBg: hex(0xc42b1c), CloseActiveBg: hex(0xa32317), CloseHoverColor: white,
+		},
 		Scrollbar: theme.ScrollbarToken{Thickness: 4, ThumbRadius: 2, Thumb: p.border, ThumbHover: p.border},
 		Select: theme.SelectToken{SelectorBg: p.field, ControlRadius: 9, ContentColor: p.text, OptionFontSize: 12.5,
 			ActiveBorderColor: p.accent, HoverBorderColor: p.border},

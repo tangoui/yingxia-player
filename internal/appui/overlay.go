@@ -28,6 +28,14 @@ const (
 	notificationTop   = 54
 )
 
+func (a *App) notificationInset(c *ui.Context) float32 {
+	if !a.DesktopCaption {
+		return notificationRight
+	}
+	tokens := c.ThemeFor(theme.CompTitleBar).Components.TitleBar
+	return notificationRight + 3*tokens.ControlWidth + tokens.Gap - pageInset
+}
+
 func (a *App) closedOverlayFrames(c *ui.Context) {
 	if !a.SearchOpen {
 		width := min(float32(searchPanelWidth), c.Size().W-36)
@@ -36,7 +44,7 @@ func (a *App) closedOverlayFrames(c *ui.Context) {
 			Scale(.98).Opacity(0)
 	}
 	if !a.Notifications {
-		a.measuredBox(c, ".ntf", layout.Abs(layout.Unset, notificationTop-6, notificationRight, layout.Unset),
+		a.measuredBox(c, ".ntf", layout.Abs(layout.Unset, notificationTop-6, a.notificationInset(c), layout.Unset),
 			layout.Size(notificationWidth, 2)).Opacity(0)
 	}
 }
@@ -754,7 +762,7 @@ func (a *App) results(c *ui.Context) {
 }
 
 func (a *App) notificationPanel(c *ui.Context) {
-	panel := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenTopRight, Margin: notificationTop, ShiftX: notificationTop - notificationRight}, func() {
+	panel := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenTopRight, Margin: notificationTop, ShiftX: notificationTop - a.notificationInset(c)}, func() {
 		b := a.measuredBox(c, ".ntf", layout.W(notificationWidth), layout.Pad(1)).Bg(a.p.panel).Radius(16).Border(1, a.p.border).
 			Shadow([]paint.Shadow{{Y: 20, Blur: 60, Color: opacity(black, 115)}})
 		motion := c.AnimFrom(b.ID(), "enter", 0, 1, veilTransition)

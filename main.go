@@ -33,17 +33,14 @@ func main() {
 		log.Fatal(err)
 	}
 	view := appui.New(data)
+	view.DesktopCaption = runtime.GOOS == "windows" || runtime.GOOS == "linux"
 	quit := true
 	app := tango.New(tango.Options{Name: "影匣", ID: applicationID, QuitOnLastClose: &quit})
 	app.OnReady(func() {
 		prefs := view.State.Preferences
-		titleBar := tango.TitleBarDefault
-		if runtime.GOOS == "darwin" {
-			titleBar = tango.TitleBarHidden
-		}
 		runner, surface, err := uihost.Open(app, uihost.Options{
 			Surface: tango.SurfaceOptions{Title: "影匣", Width: 1360, Height: 860, MinWidth: 820, MinHeight: 620,
-				Resizable: true, Centered: true, AcceptFiles: true, Appearance: tango.Appearance{TitleBar: titleBar}},
+				Resizable: true, Centered: true, AcceptFiles: true, Appearance: tango.Appearance{TitleBar: tango.TitleBarHidden}},
 		}, view.Draw, ui.RunnerOptions{Theme: appui.TangoTheme(prefs.Theme == "light", prefs.Accent)})
 		if err != nil {
 			log.Fatal(err)
@@ -80,8 +77,20 @@ func main() {
 				runner.SetTheme(appui.TangoTheme(!theme.Dark, view.State.Preferences.Accent))
 			}
 		})
+		var removeShortcuts func()
 		view.Actions.Keys = func() {
-			app.Post(func() { installMenu(app, surface, runner, view) })
+			app.Post(func() {
+				if runtime.GOOS == "darwin" {
+					installMenu(app, runner, view)
+					return
+				}
+				if removeShortcuts != nil {
+					removeShortcuts()
+				}
+				removeShortcuts = installWindowShortcuts(view, runner.Invalidate, func(accelerator string, action func()) (func(), error) {
+					return uihost.Shortcut(surface, accelerator, action)
+				})
+			})
 		}
 		view.Actions.Choose = func(kind string) {
 			app.Post(func() { chooseFile(app, surface, runner, view, kind) })
@@ -104,20 +113,35 @@ func main() {
 	}
 }
 
-func installMenu(app *tango.App, surface *tango.Surface, runner *ui.Runner, view *appui.App) {
+func installMenu(app *tango.App, runner *ui.Runner, view *appui.App) {
 	keys := view.Bindings()
 	m := menu.New()
 	file := m.Submenu("文件")
 	file.Add("打开文件…", func() { view.Shortcut("open"); runner.Invalidate() }).Accelerator = keys["open"]
 	file.Add("搜索…", func() { view.Shortcut("search"); runner.Invalidate() }).Accelerator = keys["search"]
-	if runtime.GOOS == "darwin" {
-		if err := menu.SetAppMenu(app, m); err != nil {
-			log.Print(err)
-		}
-		return
-	}
-	if err := menu.SetSurfaceMenu(app, surface, m); err != nil {
+	if err := menu.SetAppMenu(app, m); err != nil {
 		log.Print(err)
+	}
+}
+
+func installWindowShortcuts(view *appui.App, invalidate func(), bind func(string, func()) (func(), error)) func() {
+	keys := view.Bindings()
+	var remove []func()
+	for _, command := range []string{"open", "search"} {
+		unbind, err := bind(keys[command], func() {
+			view.Shortcut(command)
+			invalidate()
+		})
+		if err != nil {
+			log.Print(err)
+			continue
+		}
+		remove = append(remove, unbind)
+	}
+	return func() {
+		for _, unbind := range remove {
+			unbind()
+		}
 	}
 }
 

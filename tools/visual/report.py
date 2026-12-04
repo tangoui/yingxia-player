@@ -136,6 +136,17 @@ def compare(report, baseline):
     average = mean(scores[name]["changed_pct"] for name in original)
     old_average = mean(old[name]["changed_pct"] for name in original) if old else None
     average_label = f"{old_average:.2f}% → {average:.2f}%" if old_average is not None else f"{average:.2f}%"
+    window_states = {
+        "normal": "常态", "maximized": "最大化", "close-hover": "悬停关闭按钮", "player": "播放页",
+    }
+    window_links = []
+    for mode, caption in (("dark", "深色"), ("light", "浅色")):
+        for state, state_caption in window_states.items():
+            path = f"windows/{mode}-{state}.png"
+            if (report / path).is_file():
+                window_links.append(f'<li><a href="{path}">{caption} · {state_caption}</a></li>')
+    window_section = f'<h2>Windows 顶栏无头截图</h2><ul>{"".join(window_links)}</ul>' if window_links else ""
+
     (report / "index.html").write_text(
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
         '<title>影匣视觉对照</title><style>body{margin:auto;max-width:1480px;padding:24px;background:#0c0d10;color:#eef0f4;'
@@ -145,7 +156,7 @@ def compare(report, baseline):
         '任一 RGB 通道相差超过 8 的像素计入差异比例。热力图亮度随最大通道差异增加。</p>'
         f'<p>原 38 个状态的平均差异 {average_label}。位置超差或缺失 {bound_failures} 处。</p>'
         '<p><a href="positions.json">位置检查明细</a> · <a href="scores.json">像素分数</a> · <a href="report.md">验收报告</a></p>'
-        + first_round_positions +
+        + first_round_positions + window_section +
         '<table><thead><tr><th>页面</th><th>第一轮</th><th>第二轮</th><th>位置未通过／总数</th></tr></thead>'
         '<tbody>' + ''.join(rows) + '</tbody></table>' + ''.join(sections) + '</html>',
         encoding="utf-8",

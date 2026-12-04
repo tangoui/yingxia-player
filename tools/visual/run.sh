@@ -37,7 +37,8 @@ fi
 mkdir -p "$capture/tango"
 YINGXIA_SCREENSHOTS="$capture/tango" YINGXIA_VISUAL_ART="$capture/art" \
   YINGXIA_VISUAL_INTERACTIONS="$capture/prototype/interactions.json" \
-  go test ./internal/appui -count=1 -run '^TestHeadlessPages$'
+  YINGXIA_WINDOW_SCREENSHOTS="$capture/windows" \
+  go test ./internal/appui -count=1 -run '^(TestHeadlessPages|TestDesktopWindowChrome)$'
 status=0
 python3 tools/visual/report.py compare "$capture" "$baseline" || status=$?
 # Publish failed visual comparisons for review, provided the report is complete.
@@ -47,7 +48,7 @@ for file in index.html scores.json positions.json; do
     exit 1
   fi
 done
-for directory in art prototype tango pair heat; do
+for directory in art prototype tango pair heat windows; do
   if [[ -e "$report/$directory" ]]; then
     mv "$report/$directory" "$capture/$directory.previous"
   fi

@@ -102,12 +102,13 @@ type App struct {
 	Health                                                      map[string]SourceHealth
 	Posters                                                     map[string]image.Image
 	Poster                                                      func(string) image.Image
-	Preview                                                     bool
+	Preview, DesktopCaption                                     bool
 	Toast                                                       string
 	Player                                                      *playerState
 
 	previewArt                      func(Movie, posterVariant) image.Image
 	previewFrame                    image.Image
+	captionFrame                    ui.WindowFrame
 	hiddenContinue                  map[string]bool
 	visualBounds                    func(string, ui.ID)
 	settingsJump, keyword           string
@@ -507,7 +508,7 @@ func (a *App) navRow(c *ui.Context, item navItem) {
 func (a *App) sidebar(c *ui.Context) {
 	a.measuredBox(c, ".side", layout.W(sideWidth), layout.Shrink(0), layout.Gap(2), layout.Padding(geom.Insets{Top: 14, Left: 12, Right: 13, Bottom: 12})).
 		Bg(a.p.side).Paint(func(l *paint.List, r geom.Rect) { l.Fill(geom.R(r.Right()-1, r.Y, 1, r.H), geom.Radii{}, a.p.line) }).Body(func() {
-		if a.Preview {
+		if a.Preview && !a.DesktopCaption {
 			ui.Row(c, func() { windowLights(c) }, layout.H(30), layout.Gap(8), layout.Padding(geom.Insets{Top: 2, Left: 4}))
 		} else {
 			ui.Gap(c, 30)
@@ -536,6 +537,13 @@ func windowLights(c *ui.Context) {
 }
 
 func (a *App) top(c *ui.Context) {
+	if a.DesktopCaption {
+		a.desktopTitleBar(c).Menu(func() { a.topNavigation(c) }).
+			Center(func() { a.topSearch(c) }).
+			Tools(func() { ui.Row(c, func() { a.topActions(c) }, layout.Middle(), layout.Gap(8)) }).
+			Layout(layout.Shrink(0)).Action()
+		return
+	}
 	bar := a.measuredBox(c, ".top", layout.Dir(layout.Row), layout.H(topHeight), layout.PadVH(0, pageInset), layout.Middle(), layout.Gap(8), layout.Shrink(0))
 	if a.Page == "settings" && a.settingsScrolled {
 		bar.Paint(func(l *paint.List, r geom.Rect) {
@@ -543,64 +551,88 @@ func (a *App) top(c *ui.Context) {
 		})
 	}
 	bar.Body(func() {
-		ui.Row(c, func() {
-			if a.iconButton(c, iconLeft, "上一页", 30, a.p.muted) {
-				a.move(true)
-			}
-			if a.iconButton(c, iconRight, "下一页", 30, a.p.muted) {
-				a.move(false)
-			}
-			if a.iconButton(c, iconRefresh, "刷新", 30, a.p.muted) && a.Actions.Reload != nil {
-				a.Actions.Reload()
-			}
-		}, layout.Gap(4))
+		a.topNavigation(c)
 		ui.Spacer(c)
-		bar := a.measuredBox(c, ".search", layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 15, 7), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
-		hit := buttonBox(bar, "搜索影片、演员、类型")
-		if hit.Hovered || hit.FocusVisible {
-			bar.Border(1, a.p.border)
-		}
-		bar.Body(func() {
-			ui.Icon(c, iconSearch).Size(18).Color(a.p.subtle)
-			hint := "长安夜行录"
-			if len(a.Recommended) > 0 {
-				hint = a.Recommended[a.hero%len(a.Recommended)].Title
-			} else if !a.Preview {
-				hint = "影片、演员、类型"
-			}
-			ui.RichText(c, ui.Span{Text: "搜索 ", Color: a.p.subtle}, ui.Span{Text: hint, Color: a.p.muted}).Size(13)
-			ui.Spacer(c)
-			key := strings.Replace(ui.ShortcutLabel("CmdOrCtrl+K"), "⌘K", "⌘ K", 1)
-			a.keyCap(c, key)
-		})
-		if hit.Clicked {
-			a.OpenSearch()
-			c.Invalidate()
-		}
+		a.topSearch(c)
 		ui.Spacer(c)
-		if a.iconButton(c, iconFolder, "本地视频", 34, a.p.muted) {
-			a.Navigate("local")
+		a.topActions(c)
+	})
+}
+
+func (a *App) desktopTitleBar(c *ui.Context) *ui.TitleBarW {
+	bar := ui.TitleBar(c).Controls(ui.WindowControlsCaption)
+	if a.captionFrame != nil {
+		bar.Frame(a.captionFrame)
+	}
+	return bar
+}
+
+func (a *App) topNavigation(c *ui.Context) {
+	ui.Row(c, func() {
+		if a.iconButton(c, iconLeft, "上一页", 30, a.p.muted) {
+			a.move(true)
 		}
-		bell := ui.Div(c, layout.Size(34, 34), layout.Dir(layout.Stack)).Radius(10)
-		bellHit := buttonBox(bell, "通知")
-		if bellHit.Hovered || bellHit.FocusVisible {
-			bell.Bg(a.p.hover)
+		if a.iconButton(c, iconRight, "下一页", 30, a.p.muted) {
+			a.move(false)
 		}
-		bell.Body(func() {
-			ui.Div(c, fillBounds(), layout.Center()).Body(func() { ui.Icon(c, iconBell).Size(18).Color(a.p.muted) })
-			if a.Unread {
-				ui.Div(c, layout.Abs(layout.Unset, 7, 7, layout.Unset), layout.Size(7, 7)).Radius(4).Bg(hex(0xff4d4f))
-			}
-		})
-		if bellHit.Clicked {
-			a.Notifications = !a.Notifications
-			c.Invalidate()
+		if a.iconButton(c, iconRefresh, "刷新", 30, a.p.muted) && a.Actions.Reload != nil {
+			a.Actions.Reload()
 		}
-		if a.action(c, "导入片源", iconPlus, true) {
-			a.openModal("import")
-			c.Invalidate()
+	}, layout.Gap(4))
+}
+
+func (a *App) topSearch(c *ui.Context) {
+	bar := a.measuredBox(c, ".search", layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 15, 7), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
+	hit := buttonBox(bar, "搜索影片、演员、类型")
+	if hit.Hovered || hit.FocusVisible {
+		bar.Border(1, a.p.border)
+	}
+	bar.Body(func() {
+		ui.Icon(c, iconSearch).Size(18).Color(a.p.subtle)
+		hint := "长安夜行录"
+		if len(a.Recommended) > 0 {
+			hint = a.Recommended[a.hero%len(a.Recommended)].Title
+		} else if !a.Preview {
+			hint = "影片、演员、类型"
+		}
+		ui.RichText(c, ui.Span{Text: "搜索 ", Color: a.p.subtle}, ui.Span{Text: hint, Color: a.p.muted}).Size(13)
+		ui.Spacer(c)
+		key := strings.Replace(ui.ShortcutLabel(a.binding(keyBinding{id: "search", value: "CmdOrCtrl+K"})), "⌘K", "⌘ K", 1)
+		if a.DesktopCaption && a.captionFrame != nil {
+			key = strings.ReplaceAll(key, "⌘", "Ctrl+")
+			key = strings.ReplaceAll(key, " ", "")
+		}
+		a.keyCap(c, key)
+	})
+	if hit.Clicked {
+		a.OpenSearch()
+		c.Invalidate()
+	}
+}
+
+func (a *App) topActions(c *ui.Context) {
+	if a.iconButton(c, iconFolder, "本地视频", 34, a.p.muted) {
+		a.Navigate("local")
+	}
+	bell := ui.Div(c, layout.Size(34, 34), layout.Dir(layout.Stack)).Radius(10)
+	bellHit := buttonBox(bell, "通知")
+	if bellHit.Hovered || bellHit.FocusVisible {
+		bell.Bg(a.p.hover)
+	}
+	bell.Body(func() {
+		ui.Div(c, fillBounds(), layout.Center()).Body(func() { ui.Icon(c, iconBell).Size(18).Color(a.p.muted) })
+		if a.Unread {
+			ui.Div(c, layout.Abs(layout.Unset, 7, 7, layout.Unset), layout.Size(7, 7)).Radius(4).Bg(hex(0xff4d4f))
 		}
 	})
+	if bellHit.Clicked {
+		a.Notifications = !a.Notifications
+		c.Invalidate()
+	}
+	if a.action(c, "导入片源", iconPlus, true) {
+		a.openModal("import")
+		c.Invalidate()
+	}
 }
 
 func (a *App) keyCap(c *ui.Context, key string) {
