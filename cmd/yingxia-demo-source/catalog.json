@@ -1,0 +1,475 @@
+{
+  "class": [
+    {
+      "type_id": "1",
+      "type_name": "电影"
+    },
+    {
+      "type_id": "2",
+      "type_name": "纪录片"
+    },
+    {
+      "type_id": "3",
+      "type_name": "动漫"
+    },
+    {
+      "type_id": "4",
+      "type_name": "短剧"
+    }
+  ],
+  "videos": [
+    {
+      "vod_id": "301",
+      "type_id": "3",
+      "vod_name": "大雄兔",
+      "aliases": [
+        "Big Buck Bunny",
+        "大兔子巴克"
+      ],
+      "vod_year": "2008",
+      "vod_area": "荷兰",
+      "vod_class": "动画,喜剧",
+      "vod_content": "温厚的大兔子被三只捣蛋的小动物惹恼，决定用自己的办法反击。",
+      "vod_director": "Sacha Goedegebure",
+      "vod_duration": "10:35",
+      "vod_pic": "https://studio.blender.org/files/public/thumbnail/92/96/9296b1255fff3ef0e25da43f70616349_m.webp",
+      "routes": [
+        {
+          "name": "Sunflower 1080p MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://distribution.bbb3d.renderfarming.net/video/mp4/bbb_sunflower_1080p_30fps_normal.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Mux 自适应 HLS",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+            }
+          ]
+        }
+      ],
+      "recommend": true
+    },
+    {
+      "vod_id": "401",
+      "type_id": "4",
+      "vod_name": "春",
+      "aliases": [
+        "Spring",
+        "春之旅"
+      ],
+      "vod_year": "2019",
+      "vod_area": "荷兰",
+      "vod_class": "动画,奇幻",
+      "vod_content": "一名牧羊女孩与她的狗深入山谷，在古老精灵的考验中迎来季节更替。",
+      "vod_director": "Andy Goralczyk",
+      "vod_duration": "07:44",
+      "vod_pic": "https://studio.blender.org/files/public/thumbnail/ea/65/ea65feaacf95911f39844e2ea97e68b5_m.webp",
+      "routes": [
+        {
+          "name": "Wikimedia 1080p WebM",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a5/Spring_-_Blender_Open_Movie.webm/Spring_-_Blender_Open_Movie.webm.1080p.vp9.webm"
+            }
+          ]
+        },
+        {
+          "name": "Wikimedia 360p MOV",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a5/Spring_-_Blender_Open_Movie.webm/Spring_-_Blender_Open_Movie.webm.360p.mpeg4.mov"
+            }
+          ]
+        }
+      ],
+      "recommend": true
+    },
+    {
+      "vod_id": "101",
+      "type_id": "1",
+      "vod_name": "红色街道",
+      "aliases": [
+        "Scarlet Street",
+        "血红街道"
+      ],
+      "vod_year": "1945",
+      "vod_area": "美国",
+      "vod_class": "黑色电影,剧情",
+      "vod_content": "一位靠画画消遣的出纳员为陌生女子着迷，逐步卷入她与男友设下的骗局。",
+      "vod_director": "Fritz Lang",
+      "vod_duration": "1:41:26",
+      "vod_pic": "https://archive.org/services/img/scarlet_street_ipod",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/scarlet_street_ipod/Scarlet_Street.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Archive 512Kb MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/scarlet_street_ipod/Scarlet_Street_512kb.mp4"
+            }
+          ]
+        }
+      ],
+      "vod_actor": "Edward G. Robinson, Joan Bennett, Dan Duryea",
+      "recommend": true
+    },
+    {
+      "vod_id": "201",
+      "type_id": "2",
+      "vod_name": "美国公路的自由",
+      "aliases": [
+        "Freedom of the American Road"
+      ],
+      "vod_year": "1955",
+      "vod_area": "美国",
+      "vod_class": "纪录,交通,历史",
+      "vod_content": "这部由福特赞助的档案纪录片分上下两篇，回顾美国公路的发展，并从当时的视角讨论公路建设和出行。",
+      "vod_actor": "Henry Ford II, Westbrook Van Voorhis（旁白）",
+      "vod_duration": "30:08",
+      "vod_pic": "https://archive.org/services/img/Freedomo1955",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "第 1 集 · 上篇",
+              "url": "https://archive.org/download/Freedomo1955/Freedomo1955.mp4"
+            },
+            {
+              "name": "第 2 集 · 下篇",
+              "url": "https://archive.org/download/Freedomo1955_2/Freedomo1955_2.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Archive 512Kb MP4",
+          "episodes": [
+            {
+              "name": "第 1 集 · 上篇",
+              "url": "https://archive.org/download/Freedomo1955/Freedomo1955_512kb.mp4"
+            },
+            {
+              "name": "第 2 集 · 下篇",
+              "url": "https://archive.org/download/Freedomo1955_2/Freedomo1955_2_512kb.mp4"
+            }
+          ]
+        }
+      ],
+      "recommend": true
+    },
+    {
+      "vod_id": "402",
+      "type_id": "4",
+      "vod_name": "宇宙洗衣房：第一循环",
+      "aliases": [
+        "Cosmos Laundromat",
+        "First Cycle"
+      ],
+      "vod_year": "2015",
+      "vod_area": "荷兰",
+      "vod_class": "动画,奇幻",
+      "vod_content": "孤岛上的绵羊弗兰克遇到一位古怪的推销员，从此踏上一趟超乎想象的旅程。",
+      "vod_director": "Mathieu Auvray",
+      "vod_duration": "12:11",
+      "vod_pic": "https://studio.blender.org/files/public/thumbnail/75/54/7554352c0ec78a8540a8e5f3b3671927_m.webp",
+      "routes": [
+        {
+          "name": "Archive 1080p MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "102",
+      "type_id": "1",
+      "vod_name": "将军号",
+      "aliases": [
+        "The General"
+      ],
+      "vod_year": "1926",
+      "vod_area": "美国",
+      "vod_class": "默片,喜剧,冒险",
+      "vod_content": "美国内战期间，火车司机约翰尼发现心爱的机车和女友都落入敌手，于是独自驾车追赶。",
+      "vod_director": "Buster Keaton, Clyde Bruckman",
+      "vod_duration": "1:18:52",
+      "vod_pic": "https://archive.org/services/img/TheGeneral1926",
+      "routes": [
+        {
+          "name": "Archive 720p MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/TheGeneral1926/The_General_1926_720p.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Archive 512Kb MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/TheGeneral1926/The_General_1926_720p_512kb.mp4"
+            }
+          ]
+        }
+      ],
+      "vod_actor": "Buster Keaton, Marion Mack"
+    },
+    {
+      "vod_id": "302",
+      "type_id": "3",
+      "vod_name": "辛特尔",
+      "aliases": [
+        "Sintel",
+        "辛特尔历险记"
+      ],
+      "vod_year": "2010",
+      "vod_area": "荷兰",
+      "vod_class": "动画,奇幻,冒险",
+      "vod_content": "年轻旅人辛特尔救下一条幼龙。幼龙被掳走后，她一路追寻，最后发现旅程留下了怎样的代价。",
+      "vod_director": "Colin Levy",
+      "vod_duration": "14:48",
+      "vod_pic": "https://studio.blender.org/files/public/thumbnail/03/f7/03f7b0d15c55b428680d4c6bb313f742_m.webp",
+      "routes": [
+        {
+          "name": "Blender 1080p MKV",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://download.blender.org/demo/movies/Sintel.2010.1080p.mkv"
+            }
+          ]
+        },
+        {
+          "name": "RWTH Aachen 1080p 镜像",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://ftp.halifax.rwth-aachen.de/blender/demo/movies/Sintel.2010.1080p.mkv"
+            }
+          ]
+        }
+      ],
+      "vod_actor": "Halina Reijn, Thom Hoffman"
+    },
+    {
+      "vod_id": "202",
+      "type_id": "2",
+      "vod_name": "市场街之旅",
+      "aliases": [
+        "A Trip Down Market Street",
+        "A Trip Down Market Street Before the Fire"
+      ],
+      "vod_year": "1906",
+      "vod_area": "美国",
+      "vod_class": "纪录,城市,历史",
+      "vod_content": "沿着有轨电车的行进路线，镜头穿过旧金山市场街，记录1906年地震前的街景与行人。",
+      "vod_director": "Miles Brothers",
+      "vod_duration": "12:31",
+      "vod_pic": "https://archive.org/services/img/ATripDownMarketStreet_HD",
+      "routes": [
+        {
+          "name": "Archive HD MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/ATripDownMarketStreet_HD/ATripDownMarketStreet_HD.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "403",
+      "type_id": "4",
+      "vod_name": "蘑菇惊魂",
+      "aliases": [
+        "Sprite Fright",
+        "精灵惊魂"
+      ],
+      "vod_year": "2021",
+      "vod_area": "荷兰",
+      "vod_class": "动画,恐怖,喜剧",
+      "vod_content": "一群吵闹的青少年走进偏远森林，打扰了安静生活的蘑菇精灵，随后发现这些小家伙并不好惹。",
+      "vod_director": "Matthew Luhn, Hjalti Hjálmarsson",
+      "vod_duration": "10:30",
+      "vod_pic": "https://studio.blender.org/files/public/thumbnail/ce/83/ce833b1d7d5862f1c6e64f7d5b8b0fc9_m.webp",
+      "routes": [
+        {
+          "name": "Archive 804p MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/sprite-fright/Sprite%20Fright%20-%20Open%20Movie%20by%20Blender%20Studio-804p.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Archive MP4 镜像",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/sprite-fright-2021/Sprite%20Fright%20%282021%29.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "103",
+      "type_id": "1",
+      "vod_name": "社会中坚",
+      "aliases": [
+        "Salt of the Earth",
+        "土地之盐"
+      ],
+      "vod_year": "1954",
+      "vod_area": "美国",
+      "vod_class": "剧情,历史",
+      "vod_content": "新墨西哥州的矿工为同工同酬和安全条件罢工，矿工的妻子们也争取参加抗争的权利。",
+      "vod_director": "Herbert J. Biberman",
+      "vod_duration": "1:32:20",
+      "vod_pic": "https://archive.org/services/img/salt-of-the-earth-1954",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/salt-of-the-earth-1954/Salt%20of%20the%20Earth%20%281954%29.mp4"
+            }
+          ]
+        }
+      ],
+      "vod_actor": "Rosaura Revueltas, Juan Chacón, Will Geer"
+    },
+    {
+      "vod_id": "303",
+      "type_id": "3",
+      "vod_name": "大象之梦",
+      "aliases": [
+        "Elephants Dream",
+        "大象梦"
+      ],
+      "vod_year": "2006",
+      "vod_area": "荷兰",
+      "vod_class": "动画,科幻",
+      "vod_content": "普罗格带着年轻的埃莫穿行于一部巨大的机器。两人对眼前世界的理解逐渐分歧。",
+      "vod_director": "Bassam Kurdali",
+      "vod_duration": "10:53",
+      "vod_pic": "https://studio.blender.org/files/public/thumbnail/04/77/0477dfea1d88a94ba1a75f99f433b8f6_m.webp",
+      "routes": [
+        {
+          "name": "Blender 720 宽 MOV",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov"
+            }
+          ]
+        },
+        {
+          "name": "Blender 480 宽 MOV",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://download.blender.org/ED/elephantsdream-480-h264-st-aac.mov"
+            }
+          ]
+        }
+      ],
+      "vod_actor": "Tygo Gernandt, Cas Jansen"
+    },
+    {
+      "vod_id": "203",
+      "type_id": "2",
+      "vod_name": "卧倒与掩护",
+      "aliases": [
+        "Duck and Cover"
+      ],
+      "vod_year": "1951",
+      "vod_area": "美国",
+      "vod_class": "纪录,教育,历史",
+      "vod_content": "这部美国民防教育短片用乌龟伯特和课堂演示记录了冷战初期面向儿童的民防宣传。",
+      "vod_director": "Anthony Rizzo",
+      "vod_duration": "09:15",
+      "vod_pic": "https://archive.org/services/img/DuckandC1951",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/DuckandC1951/DuckandC1951.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Archive 512Kb MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/DuckandC1951/DuckandC1951_512kb.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "204",
+      "type_id": "2",
+      "vod_name": "人与洪水",
+      "aliases": [
+        "Man Against the River"
+      ],
+      "vod_year": "1937",
+      "vod_area": "美国",
+      "vod_class": "纪录,新闻,历史",
+      "vod_content": "镜头记录了俄亥俄河洪灾造成的破坏，以及救援人员疏散居民、运送物资的过程。",
+      "vod_duration": "09:55",
+      "vod_pic": "https://archive.org/services/img/ManAgain1937",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/ManAgain1937/ManAgain1937.mp4"
+            }
+          ]
+        },
+        {
+          "name": "Archive 512Kb MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/ManAgain1937/ManAgain1937_512kb.mp4"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
