@@ -64,6 +64,24 @@ func fixtureApp(t *testing.T) *App {
 	for _, i := range []int{0, 1, 15, 6, 19, 12} {
 		a.Recommended = append(a.Recommended, movies[i])
 	}
+	if len(movies[0].Routes) > 0 {
+		var routes []Route
+		for _, source := range []struct {
+			name  string
+			lines []string
+		}{
+			{"青岚资源", []string{"线路一", "线路二", "4K 线路"}},
+			{"飞雪影视", []string{"默认", "备用"}},
+			{"橘子云", []string{"极速", "高清"}},
+			{"夜航 CMS", []string{"线路 A"}},
+		} {
+			for _, line := range source.lines {
+				routes = append(routes, Route{Site: source.name, Name: line, Episodes: movies[0].Routes[0].Episodes})
+			}
+		}
+		a.Recommended[0].Routes = routes
+		movies[0].Routes = routes
+	}
 	a.Latest = movies
 	localFiles := []string{"蓝色荒漠", "珊瑚之城", "冰下世界", "黑暗深渊", "潮汐之间", "未来海洋"}
 	localTimes := []string{"52:10", "49:32", "51:05", "50:44", "48:18", "53:20"}
@@ -106,6 +124,7 @@ func TestHeadlessPages(t *testing.T) {
 				a.OpenMovie(m)
 				a.Player.episode = 1
 				a.Player.position = 1040
+				a.Player.quality = "4K"
 				if name == "local-info" {
 					a.Player.tab = "info"
 				}
@@ -113,16 +132,18 @@ func TestHeadlessPages(t *testing.T) {
 				a.OpenMovie(a.Recommended[0])
 				a.Player.position = 1044
 				a.Player.episode = 16
+				a.Player.danmaku = true
 				switch name {
 				case "player-info":
 					a.Player.tab = "info"
 				case "player-sources":
 					a.Player.tab = "sources"
 				case "player-danmaku":
-					a.Player.danmaku = true
 					a.Player.comment = "细节控狂喜"
 				case "fail":
 					a.Player.failed = true
+					a.Player.playing = false
+					a.Player.route = len(a.Player.movie.Routes) - 1
 				case "mini":
 					a.Player.mini = true
 				}
