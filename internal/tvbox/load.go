@@ -29,6 +29,9 @@ type Site struct {
 	Ext        json.RawMessage `json:"ext"`
 	Origin     string          `json:"-"`
 	Categories []string        `json:"categories"`
+	Headers    json.RawMessage `json:"headers"`
+	UserAgent  string          `json:"userAgent"`
+	Referer    string          `json:"referer"`
 }
 
 func (s Site) AllowSearch() bool {

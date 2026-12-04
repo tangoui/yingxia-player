@@ -18,6 +18,22 @@ type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestCMSPlaybackHeaders(t *testing.T) {
+	s, err := NewCMS(tvbox.Site{
+		Type: 1, API: "https://example.com/cms",
+		Headers: json.RawMessage(`{"user-agent":"Media-UA","X-Media":"token"}`),
+		Referer: "https://example.com/watch",
+	}, nil, "Catalogue-UA")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Play(t.Context(), Route{}, Episode{Address: "https://media.example.com/file.mp4"})
+	if err != nil || p.Headers["User-Agent"] != "Media-UA" || p.Headers["X-Media"] != "token" ||
+		p.Headers["Referer"] != "https://example.com/watch" {
+		t.Fatalf("unexpected playback %+v, %v", p, err)
+	}
+}
+
 func TestCMS(t *testing.T) {
 	for typ, fixture := range []string{"list.xml", "list.json"} {
 		t.Run(fixture, func(t *testing.T) {

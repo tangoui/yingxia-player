@@ -1,8 +1,24 @@
 {
   "$schema": "https://tangoui.github.io/tango/schema/tan.schema.json",
-  "name": "影匣",
+  "name": "影匣 yingxia",
   "id": "com.example.yingxia",
   "version": "0.1.0",
   "icon": "icon.png",
-  "permissions": []
+  "permissions": [],
+  "fileAssociations": [
+    { "ext": "mp4", "name": "MP4 视频", "role": "viewer", "mime": "video/mp4" },
+    { "ext": "mkv", "name": "Matroska 视频", "role": "viewer", "mime": "video/x-matroska" },
+    { "ext": "mov", "name": "QuickTime 视频", "role": "viewer", "mime": "video/quicktime" },
+    { "ext": "webm", "name": "WebM 视频", "role": "viewer", "mime": "video/webm" }
+  ],
+  "nativeLibraries": [
+    { "target": "darwin/arm64", "path": "dist-libs/macos-arm64/libmpv.2.dylib", "licenses": ["dist-libs/macos-arm64/mpv-license.txt"] },
+    { "target": "darwin/amd64", "path": "dist-libs/macos-amd64/libmpv.2.dylib", "licenses": ["dist-libs/macos-amd64/mpv-license.txt"] },
+    { "target": "darwin/universal", "path": "dist-libs/macos-universal/libmpv.2.dylib", "licenses": ["dist-libs/macos-universal/mpv-license.txt"] },
+    { "target": "windows/amd64", "path": "dist-libs/windows-amd64/libmpv-2.dll", "licenses": ["dist-libs/windows-amd64/mpv-license.txt"] }
+  ],
+  "linux": {
+    "depends": ["libmpv2"],
+    "rpmRequires": ["libmpv.so.2()(64bit)"]
+  }
 }

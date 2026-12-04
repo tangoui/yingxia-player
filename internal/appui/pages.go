@@ -220,6 +220,13 @@ func (a *App) toggleFollow(m Movie) {
 
 func (a *App) openEntry(m Movie, e store.Entry) {
 	a.OpenMovie(m)
+	if a.engine() != nil {
+		// The watch list has no playback position of its own.
+		if a.Page == "history" || e.Duration > 0 || e.Position > 0 {
+			a.Player.restore(e)
+		}
+		return
+	}
 	a.Player.episode, a.Player.position = e.Episode, e.Position
 	if a.Preview {
 		a.Player.episode = max(0, e.Episode-1)
@@ -524,30 +531,7 @@ var demoChannels = []struct {
 func (a *App) live(c *ui.Context) {
 	groups := []string{"收藏", "央视", "卫视", "地方", "体育", "少儿"}
 	if !a.Preview {
-		ui.Row(c, func() {
-			ui.Div(c, layout.W(150), layout.Shrink(0), layout.Pad(8)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
-				for i, group := range groups {
-					if a.chip(c, group, i == a.liveGroup) {
-						a.liveGroup = i
-						c.Invalidate()
-					}
-				}
-			})
-			ui.Div(c, layout.W(260), layout.Shrink(0), layout.Pad(10)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
-				ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(iconSearch).Disabled(true).Changed()
-				a.empty(c, "暂无频道")
-			})
-			ui.Div(c, layout.Fill(), layout.Center(), layout.Gap(14)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
-				ui.Icon(c, iconLive).Size(32).Color(a.p.muted)
-				heading(c, "直播列表", 18, a.p.text)
-				label(c, "节目单与回看将在后续版本提供", 13, a.p.muted)
-				if a.action(c, "添加直播列表", iconPlus, true) {
-					a.openModal("import")
-					a.ImportKind = "live"
-					c.Invalidate()
-				}
-			})
-		}, layout.Gap(16), layout.MinH(max(510, c.Size().H-86)))
+		a.liveChannels(c)
 		return
 	}
 	current := demoChannels[a.liveChannel]

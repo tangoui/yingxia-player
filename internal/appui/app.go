@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"yingxia/internal/filters"
+	"yingxia/internal/iptv"
+	"yingxia/internal/playback"
 	"yingxia/internal/store"
 
 	"github.com/tangoui/tango/ui"
@@ -47,11 +49,7 @@ type Episode struct {
 	Headers       map[string]string
 }
 
-type PlaybackRequest struct {
-	Address  string
-	Headers  map[string]string
-	Position float64
-}
+type PlaybackRequest = playback.Request
 
 // PlayerSurface is the injection point for the Tango video component in P5.
 type PlayerSurface interface {
@@ -82,6 +80,10 @@ type SourceHealth struct {
 }
 
 type App struct {
+	LiveChannels                                                []iptv.Channel
+	LiveBusy                                                    bool
+	LiveStatus                                                  string
+	liveListGroup                                               string
 	ChannelBusy                                                 bool
 	ChannelRemote, ChannelRemoteSort                            bool
 	ChannelStatus                                               string

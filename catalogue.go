@@ -18,6 +18,7 @@ import (
 	"yingxia/internal/appui"
 	"yingxia/internal/discover"
 	"yingxia/internal/filters"
+	"yingxia/internal/iptv"
 	"yingxia/internal/netget"
 	"yingxia/internal/search"
 	"yingxia/internal/site"
@@ -143,11 +144,7 @@ func (c *catalogue) importSource(kind, address, name string) {
 		var cfg tvbox.Config
 		var err error
 		if kind == "live" {
-			if !netget.IsHTTP(parsed) {
-				if parsed == nil || parsed.Scheme != "" && parsed.Scheme != "file" {
-					err = fmt.Errorf("请输入直播列表 URL 或选择本地文件")
-				}
-			}
+			_, err = iptv.Load(ctx, n.client, address, name, n.agent)
 		} else {
 			cfg, err = tvbox.LoadWithAgent(ctx, n.client, address, n.agent)
 		}
@@ -230,8 +227,17 @@ func (c *catalogue) reload() {
 	c.view.Recommended, c.view.Latest = nil, nil
 	c.view.Results, c.view.QueryDone = nil, ""
 	c.view.Health = map[string]appui.SourceHealth{}
+	c.view.LiveBusy = slices.ContainsFunc(sources, func(source store.Source) bool {
+		return source.Enabled && source.Kind == "live"
+	})
+	c.view.LiveStatus = ""
 	ctx, cancel := context.WithCancel(context.Background())
 	c.reloadStop = cancel
+	if c.view.LiveBusy {
+		go c.loadLive(ctx, token, n, sources)
+	} else {
+		c.view.LiveChannels = nil
+	}
 	go func() {
 		var providers []provider
 		health := make(map[string]appui.SourceHealth)
@@ -314,7 +320,10 @@ func (c *catalogue) reload() {
 			c.providers = providers
 			c.view.Recommended = uniqueMovies(recommended)
 			c.view.Latest = uniqueMovies(latest)
-			c.view.Health, c.view.HomeBusy = health, false
+			for id, status := range health {
+				c.view.Health[id] = status
+			}
+			c.view.HomeBusy = false
 			c.view.ChannelDimensions = make(map[string][]filters.Dimension, len(channelFilters))
 			for channel, sources := range channelFilters {
 				c.view.ChannelDimensions[channel] = filters.Merge(filters.Defaults(channel, time.Now()), sources...)

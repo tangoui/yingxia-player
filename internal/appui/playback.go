@@ -1,0 +1,238 @@
+package appui
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"yingxia/internal/playback"
+	"yingxia/internal/store"
+
+	"github.com/tangoui/tango/ui"
+	"github.com/tangoui/tango/ui/layout"
+	"github.com/tangoui/tango/ui/text"
+	"github.com/tangoui/tango/video"
+)
+
+func (a *App) engine() *playback.Engine {
+	engine, _ := a.Video.(*playback.Engine)
+	return engine
+}
+
+func (a *App) AddSubtitle(path string) {
+	if engine := a.engine(); engine != nil {
+		a.runPlaybackCommand(engine.AddSubtitle(path))
+	}
+}
+
+func (a *App) syncPlayback(c *ui.Context, p *playerState) {
+	engine := a.engine()
+	if engine == nil || a.DetailBusy {
+		return
+	}
+	if !p.opened {
+		p.opened = true
+		req := p.request()
+		req.Entry = store.Entry{Key: p.movie.Key, Title: p.movie.Title, SiteID: p.movie.Site, VideoID: p.movie.ID, Poster: p.movie.Poster, Episode: p.episode}
+		if episodes := p.episodes(); p.episode < len(episodes) {
+			req.Entry.EpisodeName = episodes[p.episode].Name
+		}
+		req.Speed = playbackSpeed(a.option("默认倍速", "1.0x"))
+		req.Volume, req.Muted = p.volume, p.muted
+		req.Local, req.Live = p.movie.Category == "本地", p.movie.Category == "直播"
+		req.Subtitles = a.option("自动加载同名字幕", "true") == "true"
+		req.CaptionBoxes = a.option("样式", "描边") == "底框"
+		engine.Open(c.Now(), req)
+		p.deadline = c.Now().Add(playback.OpenTimeout)
+	}
+	var skip store.Skip
+	if a.option("跳过片头片尾", "true") == "true" {
+		skip = a.State.Skip[p.movie.Key]
+	}
+	state := engine.Poll(c.Now(), skip)
+	p.playbackState = state
+	p.failed = state.Phase == video.Failed
+	switch state.Phase {
+	case video.Loading:
+		c.WakeAt(p.deadline)
+	case video.Ready:
+		if !p.ready {
+			p.ready = true
+			a.runPlaybackCommand(engine.SetSubtitles(a.option("字幕语言", "") != "关闭字幕"))
+		}
+		if state.Width == 0 && c.Now().Before(p.deadline) {
+			c.WakeAt(p.deadline)
+		}
+		if !p.seekPressed {
+			p.position = state.Position.Seconds()
+		}
+		p.playing = !state.Paused
+	case video.Ended:
+		p.position, p.playing = state.Duration.Seconds(), false
+		if !p.ended {
+			p.ended = true
+			a.savePlayback(c.Now(), true)
+			if a.option("自动连播", "true") == "true" && p.movie.Category != "直播" && p.episode+1 < len(p.episodes()) {
+				a.selectEpisode(p.episode + 1)
+				c.Invalidate()
+			}
+		}
+	}
+	a.savePlayback(c.Now(), false)
+}
+
+func (a *App) savePlayback(now time.Time, force bool) {
+	if engine := a.engine(); engine != nil {
+		if entry := engine.Checkpoint(now, force); entry != nil {
+			a.Update(func(s *store.State) {
+				s.History = slices.DeleteFunc(s.History, func(e store.Entry) bool { return e.Key == entry.Key })
+				s.History = append([]store.Entry{*entry}, s.History...)
+			})
+		}
+	}
+}
+
+func (a *App) resetPlayback(p *playerState) {
+	p.opened, p.ready, p.failed, p.ended, p.seekPressed = false, false, false, false, false
+	p.playing = true
+	p.playbackState = playback.Snapshot{}
+}
+
+func (a *App) reloadPlayback(p *playerState) {
+	a.savePlayback(time.Now(), true)
+	a.resetPlayback(p)
+}
+
+func playbackSpeed(value string) float64 {
+	rate, err := strconv.ParseFloat(strings.TrimSuffix(value, "x"), 64)
+	if err != nil || !(rate >= .25 && rate <= 4) {
+		return 1
+	}
+	return rate
+}
+
+func (a *App) runPlaybackCommand(err error) {
+	if err != nil {
+		a.Message(err.Error())
+	}
+}
+
+func (a *App) togglePlayback(p *playerState) {
+	if engine := a.engine(); engine != nil {
+		if p.ended {
+			p.position = 0
+			a.reloadPlayback(p)
+			return
+		}
+		if p.playbackState.Phase != video.Ready {
+			return
+		}
+		a.runPlaybackCommand(engine.SetPaused(p.playing))
+	}
+	p.playing = !p.playing
+}
+
+func (a *App) seekPlayback(p *playerState, position float64) {
+	p.position = min(p.duration(), max(0, position))
+	if engine := a.engine(); engine != nil {
+		a.runPlaybackCommand(engine.Seek(p.position))
+	}
+}
+
+func (a *App) setPlaybackAudio(p *playerState) {
+	if engine := a.engine(); engine != nil {
+		a.runPlaybackCommand(engine.SetAudio(p.volume, p.muted))
+	}
+}
+
+func (a *App) drawPlayback(c *ui.Context, p *playerState, radius float32, fallback, overlay func()) {
+	if a.Video != nil && (p.opened || p.request().Address != "") {
+		req := p.request()
+		req.Overlay, req.Placeholder, req.Radius = overlay, stage, radius
+		a.Video.Draw(c, req, fillBounds())
+		if a.engine() == nil {
+			overlay()
+		}
+		return
+	}
+	fallback()
+	overlay()
+}
+
+func (p *playerState) restore(entry store.Entry) {
+	p.episode, p.resumeName, p.resumePosition = max(0, entry.Episode), entry.EpisodeName, entry.Position
+	if entry.Duration > 0 && entry.Position >= entry.Duration {
+		p.resumePosition = 0
+	}
+	p.restoreEpisode()
+}
+
+func (p *playerState) restoreEpisode() {
+	if p.resumeName != "" {
+		for i, e := range p.episodes() {
+			if e.Name == p.resumeName {
+				p.episode = i
+				break
+			}
+		}
+	}
+	p.position = p.resumePosition
+}
+
+type timedComment struct {
+	position float64
+	color    int
+	text     string
+}
+
+func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, mini bool) {
+	state := p.playbackState
+	if !p.failed && (a.DetailBusy || state.Phase == video.Loading || state.Buffering) {
+		message := "正在打开视频…"
+		if state.Buffering {
+			message = "正在缓冲…"
+			if state.BufferPercent > 0 {
+				message = "正在缓冲 · " + strconv.Itoa(int(state.BufferPercent)) + "%"
+			}
+		}
+		ui.Div(c, fillBounds(), layout.Center()).Body(func() {
+			label(c, message, 14, white).Shadows(danmakuShadows(black)...)
+		})
+	}
+	if caption := a.engine().Caption(state.Position); !p.failed && caption != "" {
+		size, _ := strconv.Atoi(a.option("字幕字号", "24"))
+		fontSize := float32(min(40, max(16, size)))
+		bottom := 22 + 86*controls
+		if mini {
+			fontSize, bottom = 13, 12
+		}
+		ui.Div(c, layout.Abs(15, layout.Unset, 15, bottom), layout.Middle()).Body(func() {
+			ui.Div(c, layout.NoStretch(), layout.PadVH(2, 12)).Bg(opacity(black, 158)).Radius(5).Body(func() {
+				label(c, caption, fontSize, white).Align(ui.AlignCenter).Weight(text.Medium)
+			})
+		})
+	}
+	if !p.danmaku || state.Phase != video.Ready {
+		return
+	}
+	width, y, fontSize := c.Size().W, float32(62), float32(19)
+	if a.DesktopCaption {
+		y = 30
+	}
+	if !p.sideHidden && !p.wide && c.Size().W >= 750 {
+		width -= 340
+	}
+	if mini {
+		width, y, fontSize = 420, 40, 13
+	}
+	for i, comment := range p.comments {
+		age := state.Position.Seconds() - comment.position
+		if age < 0 || age >= 7 {
+			continue
+		}
+		x := width - float32(age/7)*(width+fontSize*float32(len([]rune(comment.text))))
+		label(c, comment.text, fontSize, danmakuColors[comment.color]).Weight(text.Semibold).
+			Shadows(danmakuShadows(opacity(black, 204))...).Layout(layout.Abs(x, y+float32(i%4)*(fontSize+4), layout.Unset, layout.Unset))
+	}
+}

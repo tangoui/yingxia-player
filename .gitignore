@@ -1,4 +1,5 @@
 /build/
+/dist-libs/
 # Windows resources tan build writes next to main.go (left behind by Ctrl-C)
 zz_tan_*.syso
 node_modules/

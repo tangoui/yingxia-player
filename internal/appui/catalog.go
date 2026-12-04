@@ -906,6 +906,9 @@ func hsl(h, s, l int) theme.Color {
 
 func (a *App) movieForEntry(e store.Entry) Movie {
 	movie := Movie{Key: e.Key, Title: e.Title, Site: e.SiteID, ID: e.VideoID, Poster: e.Poster, Notes: "第 " + strconv.Itoa(e.Episode+1) + " 集"}
+	if path, ok := strings.CutPrefix(e.Key, "file:"); ok {
+		movie = LocalMovie(path, e.Title)
+	}
 	for _, item := range a.allMovies() {
 		if item.Key == e.Key {
 			movie = item

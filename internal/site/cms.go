@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -22,11 +23,12 @@ import (
 const maxResponse = 12 << 20
 
 type CMS struct {
-	endpoint   *url.URL
-	client     *http.Client
-	agent      string
-	typ        int
-	categories map[string]bool
+	endpoint    *url.URL
+	client      *http.Client
+	agent       string
+	playHeaders map[string]string
+	typ         int
+	categories  map[string]bool
 }
 
 func NewCMS(config tvbox.Site, client *http.Client, agent string) (*CMS, error) {
@@ -41,7 +43,23 @@ func NewCMS(config tvbox.Site, client *http.Client, agent string) (*CMS, error) 
 	for _, cat := range config.Categories {
 		cats[cat] = true
 	}
-	return &CMS{client: client, agent: agent, typ: config.Type, endpoint: u, categories: cats}, nil
+	playHeaders := make(map[string]string)
+	if agent != "" {
+		playHeaders["User-Agent"] = agent
+	}
+	var headers map[string]string
+	if json.Unmarshal(config.Headers, &headers) == nil {
+		for key, value := range headers {
+			playHeaders[http.CanonicalHeaderKey(key)] = value
+		}
+	}
+	if config.UserAgent != "" {
+		playHeaders["User-Agent"] = config.UserAgent
+	}
+	if config.Referer != "" {
+		playHeaders["Referer"] = config.Referer
+	}
+	return &CMS{client: client, agent: agent, playHeaders: playHeaders, typ: config.Type, endpoint: u, categories: cats}, nil
 }
 
 func (s *CMS) Home(ctx context.Context) (Home, error) {
@@ -126,11 +144,11 @@ func (s *CMS) Play(ctx context.Context, _ Route, e Episode) (Playback, error) {
 	if err != nil || !netget.IsHTTP(u) {
 		return Playback{}, fmt.Errorf("暂不支持该播放地址")
 	}
-	p := Playback{Address: u.String()}
-	if s.agent != "" {
-		p.Headers = map[string]string{"User-Agent": s.agent}
+	play := Playback{Address: u.String()}
+	if len(s.playHeaders) > 0 {
+		play.Headers = maps.Clone(s.playHeaders)
 	}
-	return p, nil
+	return play, nil
 }
 
 func (s *CMS) operation(detail bool) string {

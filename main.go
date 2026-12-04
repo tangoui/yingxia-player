@@ -3,12 +3,14 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
 
 	"yingxia/internal/appui"
+	"yingxia/internal/playback"
 	"yingxia/internal/store"
 
 	"github.com/tangoui/tango"
@@ -24,11 +26,16 @@ import (
 const applicationID = "com.example.yingxia"
 
 func main() {
-	dir, err := paths.Data(applicationID)
-	if err != nil {
-		log.Fatal(err)
+	dataFile := flag.String("data", "", "path to Yingxia's local settings and history")
+	flag.Parse()
+	if *dataFile == "" {
+		dir, err := paths.Data(applicationID)
+		if err != nil {
+			log.Fatal(err)
+		}
+		*dataFile = filepath.Join(dir, "yingxia.json")
 	}
-	data, err := store.Open(filepath.Join(dir, "yingxia.json"))
+	data, err := store.Open(*dataFile)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -45,6 +52,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
+		view.Video = playback.New(app, runner.Invalidate)
 		service := newCatalogue(view, runner.Post)
 		view.Actions.Copy = func(value string) error { return clipboard.WriteText(app, value) }
 		view.Actions.Pin = func() {
@@ -54,7 +62,10 @@ func main() {
 				view.Message(err.Error())
 			}
 		}
-		surface.OnClosed(service.close)
+		surface.OnClosed(func() {
+			view.ClosePlayer()
+			service.close()
+		})
 		view.Actions.FullScreen = func(on bool) {
 			if on {
 				_ = surface.Fullscreen()
@@ -98,12 +109,15 @@ func main() {
 		view.Actions.Backup = func(importing bool) {
 			app.Post(func() { backup(app, surface, runner, view, importing) })
 		}
-		surface.OnFilesDropped(func(files []string, _, _ int) {
+		openFiles := func(files []string) {
 			if len(files) > 0 {
 				openLocal(view, files[0])
 				runner.Invalidate()
 			}
-		})
+		}
+		surface.OnFilesDropped(func(files []string, _, _ int) { openFiles(files) })
+		app.OnOpenFiles(openFiles)
+		openFiles(flag.Args())
 		view.Refresh()
 		view.Actions.Keys()
 		service.reload()
@@ -150,6 +164,9 @@ func chooseFile(app *tango.App, surface *tango.Surface, runner *ui.Runner, view 
 	switch kind {
 	case "config":
 		opts.Title = "选择片源配置"
+	case "subtitle":
+		opts.Title = "添加外挂字幕"
+		opts.Filters = []dialog.FileFilter{{Name: "字幕", Patterns: []string{"*.srt", "*.ass", "*.ssa", "*.vtt"}}}
 	case "folder":
 		opts.Title, opts.PickFolders = "打开文件夹", true
 	}
@@ -171,6 +188,8 @@ func chooseFile(app *tango.App, surface *tango.Surface, runner *ui.Runner, view 
 			view.Address = path
 			view.Actions.Import(view.ImportKind, path, view.SourceName)
 		}
+	case "subtitle":
+		view.AddSubtitle(path)
 	case "folder":
 		go func() {
 			files, err := os.ReadDir(path)
