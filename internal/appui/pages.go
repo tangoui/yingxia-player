@@ -473,7 +473,7 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 			if hit.Hovered {
 				color = a.p.accent
 			}
-			label(c, movie.Title, 13.5, color).Weight(text.Semibold).Ellipsis().
+			label(c, movie.Title, 13.5, color).LineHeight(19).Weight(text.Semibold).Ellipsis().
 				Layout(layout.Margin(geom.Insets{Top: 9, Bottom: 3}))
 			details := movieMeta(movie)
 			if a.Preview {
@@ -491,7 +491,7 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 					}
 				}
 			}
-			label(c, details, 11.5, a.p.subtle).Ellipsis()
+			label(c, details, 11.5, a.p.subtle).LineHeight(16).Ellipsis()
 		})
 		if hit.Clicked {
 			a.OpenMovie(movie)
