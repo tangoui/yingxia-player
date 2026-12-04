@@ -16,4 +16,4 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 )
 
-replace github.com/tangoui/tango => /Users/admin/min/tango-text-style
+replace github.com/tangoui/tango => /Users/admin/min/tango
