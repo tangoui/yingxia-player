@@ -523,7 +523,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 			ui.Row(c, func() {
 				for _, item := range rows[start:min(start+2, len(rows))] {
 					ui.Key(c, item.title, func() {
-						row := ui.Div(c, layout.Dir(layout.Row), layout.Fill(), layout.H(46), layout.Middle(), layout.Gap(6))
+						row := ui.Div(c, layout.Dir(layout.Row), layout.Fill(), layout.H(46), layout.Middle(), layout.Gap(4))
 						hover := row.Hovered()
 						if start < len(rows)-2 {
 							row.Paint(func(l *paint.List, r geom.Rect) {
@@ -540,7 +540,8 @@ func (a *App) settingsKeys(c *ui.Context) {
 							if hover {
 								foreground = a.p.accent
 							}
-							label(c, "修改", 11.5, foreground).NoWrap().Layout(layout.W(24))
+							label(c, "修改", 11.5, foreground).NoWrap().
+								Layout(layout.W(24), layout.Margin(geom.Insets{Left: 6}))
 						})
 					})
 				}
@@ -551,16 +552,29 @@ func (a *App) settingsKeys(c *ui.Context) {
 
 func (a *App) shortcutInput(c *ui.Context, binding keyBinding) {
 	key := a.binding(binding)
-	width := float32(45)
-	if strings.Contains(key, "+") {
-		width = 75
-	}
-	if ui.HotkeyInput(c, &key).Size(ui.Small).Width(width).AllowBare(true).A11yLabel(binding.label).Changed() {
-		a.Update(func(s *store.State) { s.Preferences.Keys[binding.id] = key })
-		if a.Actions.Keys != nil {
-			a.Actions.Keys()
+	caps := ui.ShortcutKeys(key)
+	style := c.TextStyle(c.Theme.FontSizeSM, text.Medium)
+	width := float32(20)
+	for i, cap := range caps {
+		if i > 0 {
+			width += 4
 		}
+		width += max(20, float32(math.Ceil(float64(text.Width(cap, style))))+8)
 	}
+	ui.ConfigProvider(c).Components(theme.Components{
+		Input: theme.InputToken{
+			Alias: theme.Alias{ColorBorder: theme.Transparent},
+			Bg:    theme.Transparent, HoverBg: theme.Transparent, ActiveBg: a.p.panel,
+			HoverBorderColor: theme.Transparent, ActiveBorderColor: a.p.accent,
+		},
+	}).Body(func() {
+		if ui.HotkeyInput(c, &key).Size(ui.Small).Width(width).AllowBare(true).A11yLabel(binding.label).Changed() {
+			a.Update(func(s *store.State) { s.Preferences.Keys[binding.id] = key })
+			if a.Actions.Keys != nil {
+				a.Actions.Keys()
+			}
+		}
+	})
 }
 
 func (a *App) Bindings() map[string]string {
