@@ -36,6 +36,7 @@ func fixtureApp(t *testing.T) *App {
 	now := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
 	err = s.Update(func(st *store.State) {
 		st.Preferences.Started = true
+		st.Skip[movies[0].Key] = store.Skip{Intro: 90, Outro: 130}
 		for i, item := range []struct {
 			movie, episode int
 			position       float64
@@ -45,9 +46,10 @@ func fixtureApp(t *testing.T) *App {
 			updated := time.Date(now.Year(), now.Month(), now.Day()-i/2, item.hour, item.minute, 0, 0, now.Location())
 			st.History = append(st.History, store.Entry{Key: m.Key, Title: m.Title, Episode: item.episode, Position: item.position, Duration: 100, Updated: updated})
 		}
-		for _, item := range []struct{ movie, episode, available int }{{0, 27, 28}, {3, 17, 18}, {15, 19, 20}, {23, 22, 22}, {12, 8, 9}} {
+		for _, item := range []struct{ movie, episode int }{{0, 27}, {3, 17}, {15, 19}, {23, 22}, {12, 8}} {
 			m := movies[item.movie]
-			st.Following = append(st.Following, store.Entry{Key: m.Key, Title: m.Title, Episode: item.episode, Position: float64(item.episode), Duration: float64(item.available), Updated: now})
+			available := lenRoutesEpisodes(m)
+			st.Following = append(st.Following, store.Entry{Key: m.Key, Title: m.Title, Episode: item.episode, Position: float64(item.episode), Duration: float64(available), Updated: now})
 		}
 		st.Sources = []store.Source{
 			{ID: "one", Name: "我的点播配置", Address: "https://example.com/tvbox.json", Kind: "vod", Enabled: true},
@@ -108,10 +110,43 @@ func fixtureApp(t *testing.T) *App {
 func TestHeadlessPages(t *testing.T) {
 	dir := os.Getenv("YINGXIA_SCREENSHOTS")
 	pages := []string{"settings", "settings-dm", "settings-keys", "settings-about", "local", "local-player", "local-info", "welcome", "import", "link", "notif", "search", "results", "fail", "mini", "home", "tv", "film", "variety", "anime", "documentary", "short", "live", "follow", "history", "sources", "settings-play", "settings-subtitle", "settings-network", "settings-storage", "player", "player-sources", "player-info", "player-danmaku", "light", "card-hover", "nav-hover", "import-busy"}
-	for i, name := range pages {
-		t.Run(name, func(t *testing.T) {
+	type interaction struct {
+		Selector string
+		X, Y     float32
+		Click    bool
+	}
+	var interactions map[string]interaction
+	if path := os.Getenv("YINGXIA_VISUAL_INTERACTIONS"); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(data, &interactions); err != nil {
+			t.Fatal(err)
+		}
+	}
+	baselineCount := len(pages)
+	for _, base := range pages[:baselineCount] {
+		if _, ok := interactions[base+"-interaction"]; ok {
+			pages = append(pages, base+"-interaction")
+		}
+	}
+	allBounds := make(map[string]map[string][][4]float32)
+	for i, state := range pages {
+		name := strings.TrimSuffix(state, "-interaction")
+		t.Run(state, func(t *testing.T) {
 			a := fixtureApp(t)
 			a.previewArt = visualArtwork(t)
+			if root := os.Getenv("YINGXIA_VISUAL_ART"); root != "" {
+				scene := map[string]string{
+					"local-player": "local", "local-info": "local", "mini": "mini", "live": "live",
+					"player": "stream", "player-info": "stream", "player-sources": "stream",
+					"player-danmaku": "stream", "fail": "stream",
+				}[name]
+				if scene != "" {
+					a.previewFrame = readVisualImage(t, filepath.Join(root, "scene-"+scene+".png"))
+				}
+			}
 			switch name {
 			case "settings", "settings-dm", "settings-keys", "settings-about", "settings-play", "settings-subtitle", "settings-network", "settings-storage":
 				a.Page = "settings"
@@ -123,6 +158,7 @@ func TestHeadlessPages(t *testing.T) {
 			case "tv", "film", "card-hover", "variety", "anime", "documentary", "short":
 				a.Page = map[string]string{"tv": "剧集", "film": "电影", "card-hover": "电影", "variety": "综艺", "anime": "动漫", "documentary": "纪录片", "short": "短剧"}[name]
 			case "local-player", "local-info":
+				a.Page = "local"
 				m := a.Local[1]
 				m.Title, m.Hue = "深海之下", 200
 				a.OpenMovie(m)
@@ -143,6 +179,7 @@ func TestHeadlessPages(t *testing.T) {
 					a.Player.tab = "info"
 				case "player-sources":
 					a.Player.tab = "sources"
+					a.Player.sourceTipPosition = 30
 				case "player-danmaku":
 					a.Player.comment = "细节控狂喜"
 				case "fail":
@@ -178,16 +215,40 @@ func TestHeadlessPages(t *testing.T) {
 			if dir != "" {
 				scale = 2
 			}
-			d := ui.NewDriver(a.Draw, ui.DriverOptions{Width: float32(width), Height: float32(height), Scale: float32(scale), Theme: TangoTheme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)})
+			var context *ui.Context
+			var ids map[string][]ui.ID
+			draw := a.Draw
+			if dir != "" {
+				a.visualBounds = func(selector string, id ui.ID) { ids[selector] = append(ids[selector], id) }
+				draw = func(c *ui.Context) {
+					context, ids = c, make(map[string][]ui.ID)
+					a.Draw(c)
+				}
+			}
+			d := ui.NewDriver(draw, ui.DriverOptions{Width: float32(width), Height: float32(height), Scale: float32(scale), Theme: TangoTheme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)})
 			img := d.Frame()
+			if name == "search" || name == "link" {
+				d.Key(input.KeyRight, 0)
+				img = d.Frame()
+			}
 			if a.Page == "settings" {
 				img = d.Frame()
 				img = d.Frame()
 				img = d.Frame()
 			}
 			pointer := map[string]geom.Point{"mini": geom.Pt(1200, 770), "card-hover": geom.Pt(305, 360), "nav-hover": geom.Pt(106, 210)}
+			if target, ok := interactions[state]; ok {
+				pointer[name] = geom.Pt(target.X, target.Y)
+			}
 			if at, ok := pointer[name]; ok {
-				d.Move(at)
+				if interactions[state].Click {
+					d.Click(at)
+					if name == "settings-subtitle" && a.option("样式", "") != "底框" {
+						t.Fatalf("subtitle style click left %q selected", a.option("样式", ""))
+					}
+				} else {
+					d.Move(at)
+				}
 				img = d.Frame()
 			}
 			if img.Bounds().Dx() != width*scale || img.Bounds().Dy() != height*scale {
@@ -197,31 +258,77 @@ func TestHeadlessPages(t *testing.T) {
 				if err := os.MkdirAll(dir, 0755); err != nil {
 					t.Fatal(err)
 				}
-				if err := d.SavePNG(filepath.Join(dir, fmt.Sprintf("%02d-%s.png", i+1, name))); err != nil {
+				if err := d.SavePNG(filepath.Join(dir, fmt.Sprintf("%02d-%s.png", i+1, state))); err != nil {
 					t.Fatal(err)
 				}
+				bounds := readVisualBounds(context, ids)
+				if player := a.Player; player != nil && !player.mini {
+					// The prototype retains the catalogue behind full playback.
+					// Capture its layout through the normal page renderer as well.
+					a.Player = nil
+					d.Move(geom.Pt(-1, -1))
+					d.Frame()
+					for selector, rectangles := range readVisualBounds(context, ids) {
+						if len(bounds[selector]) == 0 || selector == ".sech" {
+							bounds[selector] = append(rectangles, bounds[selector]...)
+						}
+					}
+				}
+				allBounds[fmt.Sprintf("%02d-%s", i+1, state)] = bounds
 			}
 		})
 	}
+	if dir != "" {
+		data, err := json.MarshalIndent(allBounds, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "bounds.json"), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
-func visualArtwork(t *testing.T) func(Movie, bool, bool) image.Image {
+func readVisualBounds(c *ui.Context, ids map[string][]ui.ID) map[string][][4]float32 {
+	bounds := make(map[string][][4]float32)
+	for selector, nodes := range ids {
+		for _, id := range nodes {
+			if rect, ok := c.RectOf(id); ok && !rect.Empty() {
+				bounds[selector] = append(bounds[selector], [4]float32{rect.X, rect.Y, rect.W, rect.H})
+			}
+			if len(bounds[selector]) == 8 {
+				break
+			}
+		}
+	}
+	return bounds
+}
+
+func visualArtwork(t *testing.T) func(Movie, posterVariant) image.Image {
 	t.Helper()
 	root := os.Getenv("YINGXIA_VISUAL_ART")
 	if root == "" {
 		return nil
 	}
 	cache := make(map[string]image.Image)
-	return func(m Movie, land, title bool) image.Image {
+	return func(m Movie, variant posterVariant) image.Image {
 		name := m.Key
 		switch {
 		case strings.HasPrefix(name, "preview:"):
 			shape := "portrait"
-			if land {
+			if variant.landscape {
 				shape = "land"
 			}
-			if !title {
+			if !variant.title {
 				shape += "-clean"
+			}
+			switch {
+			case variant.hero:
+				shape += "-hero"
+			case variant.noFigure:
+				shape += "-no-figure"
+			case variant.landscape && !variant.title && variant.seed == 2:
+				shape += "-seed2"
 			}
 			name = strings.TrimPrefix(name, "preview:") + "-" + shape
 		case strings.HasPrefix(name, "local-0-"):
@@ -230,19 +337,25 @@ func visualArtwork(t *testing.T) func(Movie, bool, bool) image.Image {
 		}
 		img, ok := cache[name]
 		if !ok {
-			f, err := os.Open(filepath.Join(root, name+".png"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			img, err = png.Decode(f)
-			if err != nil {
-				t.Fatal(err)
-			}
+			img = readVisualImage(t, filepath.Join(root, name+".png"))
 			cache[name] = img
 		}
 		return img
 	}
+}
+
+func readVisualImage(t *testing.T, path string) image.Image {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	img, err := png.Decode(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
 }
 
 func TestHeadlessNavigationSearchAndEscape(t *testing.T) {
@@ -274,5 +387,32 @@ func TestHeadlessNavigationSearchAndEscape(t *testing.T) {
 	d.Frame()
 	if a.Player != nil {
 		t.Fatal("Escape did not return from the player")
+	}
+}
+
+func TestHeadlessPlayerSharesCurrentEpisode(t *testing.T) {
+	a := fixtureApp(t)
+	const address = "https://example.com/media/episode-2.m3u8"
+	a.OpenMovie(Movie{
+		Key: "fixture:share", Title: "分享示例", Category: "剧集",
+		Routes: []Route{{Name: "线路一", Episodes: []Episode{
+			{Name: "1", Address: "https://example.com/media/episode-1.m3u8"},
+			{Name: "2", Address: address},
+		}}},
+	})
+	a.Player.episode = 1
+	var copied string
+	a.Actions.Copy = func(value string) error {
+		copied = value
+		return nil
+	}
+	d := ui.NewDriver(a.Draw, ui.DriverOptions{Width: 1360, Height: 860})
+	d.EnableAccessibility()
+	if err := d.A11yPerform(a11y.RoleButton, "分享", a11y.Press, ""); err != nil {
+		t.Fatal(err)
+	}
+	d.Frame()
+	if copied != address {
+		t.Fatalf("copied %q, want %q", copied, address)
 	}
 }

@@ -12,7 +12,6 @@ import (
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/geom"
-	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
 	"github.com/tangoui/tango/ui/text"
@@ -20,9 +19,9 @@ import (
 )
 
 var settingsPages = []navItem{
-	{"general", "通用", lucide.Settings}, {"play", "播放", lucide.Play}, {"dm", "弹幕", lucide.Flame},
-	{"subt", "字幕", lucide.Captions}, {"net", "片源与网络", lucide.Database},
-	{"keys", "快捷键", lucide.Keyboard}, {"store", "存储与数据", lucide.Folder}, {"about", "关于", lucide.Info},
+	{"general", "通用", iconSettings}, {"play", "播放", iconPlay}, {"dm", "弹幕", iconFlame},
+	{"subt", "字幕", iconSubtitles}, {"net", "片源与网络", iconDatabase},
+	{"keys", "快捷键", iconKeyboard}, {"store", "存储与数据", iconFolder}, {"about", "关于", iconInfo},
 }
 
 type keyBinding struct{ id, label, value string }
@@ -46,26 +45,26 @@ func (a *App) settings(c *ui.Context) {
 	ui.StackBox(c, func() {
 		anchors := make(map[string]ui.ID, len(settingsPages))
 		scroll := ui.Scroll(c, func() {
-			ui.Column(c, func() {
+			a.observeBounds(".page", ui.Column(c, func() {
 				a.pageHead(c, "设置", "所有设置只保存在本机", nil)
 				ui.Row(c, func() {
 					ui.Div(c, layout.W(190), layout.Shrink(0))
 					ui.Column(c, func() {
 						for _, item := range settingsPages {
 							ui.Key(c, item.page, func() {
-								section := ui.Div(c, layout.Margin(geom.Insets{Bottom: 30}))
+								section := a.measuredBox(c, ".stsec", layout.Margin(geom.Insets{Bottom: 30}))
 								anchors[item.page] = section.ID()
 								section.Body(func() {
 									heading(c, item.title, 15, a.p.text).LineHeight(21).
 										Layout(layout.Margin(geom.Insets{Left: 4, Bottom: 10}))
-									ui.Div(c, layout.PadVH(1, 19)).Radius(14).Border(1, a.p.line).Bg(a.p.panel).
+									a.measuredBox(c, ".stcard", layout.PadVH(1, 19)).Radius(14).Border(1, a.p.line).Bg(a.p.panel).
 										Body(func() { a.settingBody(c, item.page) })
 								})
 							})
 						}
 					}, layout.Fill(), layout.MaxW(780), layout.MinW(0))
 				}, layout.Gap(28), layout.Padding(geom.Insets{Top: 14}))
-			}, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40}))
+			}, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40})))
 		}, fillBounds()).Always()
 		_, offset := scroll.Offset()
 		_, painted := scroll.PaintedOffset()
@@ -74,7 +73,7 @@ func (a *App) settings(c *ui.Context) {
 			a.settingsScrolled = scrolled
 			c.Invalidate()
 		}
-		ui.Column(c, func() {
+		a.observeBounds(".stnav", ui.Column(c, func() {
 			for _, item := range settingsPages {
 				ui.Key(c, item.page, func() {
 					b := ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.Middle(), layout.PadVH(0, 12), layout.Gap(10)).Radius(9)
@@ -96,10 +95,10 @@ func (a *App) settings(c *ui.Context) {
 					}
 				})
 			}
-		}, layout.Abs(pageInset, max(8, 59-float32(offset)), layout.Unset, layout.Unset), layout.W(190), layout.Gap(2))
+		}, layout.Abs(pageInset, max(8, 59-float32(offset)), layout.Unset, layout.Unset), layout.W(190), layout.Gap(2)))
 		if a.settingsJump != "" {
 			if target, ok := c.RectOf(anchors[a.settingsJump]); ok {
-				top := scroll.Rect().Y + 8
+				top := scroll.Rect().Y + 2
 				_, limit := scroll.MaxOffset()
 				scroll.ScrollTo(0, min(limit, max(0, painted+float64(target.Y-top))))
 				a.settingsJump = ""
@@ -112,8 +111,14 @@ func (a *App) settings(c *ui.Context) {
 }
 
 func (a *App) row(c *ui.Context, title, desc string, control func()) {
-	b := ui.Div(c, layout.Dir(layout.Row), layout.MinH(58), layout.Middle(), layout.PadVH(12, 0), layout.Gap(20))
-	if !slices.Contains([]string{"外观", "默认清晰度", "进入播放时显示弹幕", "自动加载同名字幕", "同时搜索的站点数", "海报与图片缓存"}, title) {
+	topPad := float32(12)
+	first := slices.Contains([]string{"外观", "默认清晰度", "进入播放时显示弹幕", "自动加载同名字幕", "同时搜索的站点数", "海报与图片缓存"}, title)
+	if !first {
+		topPad++
+	}
+	b := a.measuredBox(c, ".srow", layout.Dir(layout.Row), layout.MinH(58), layout.Middle(),
+		layout.Padding(geom.Insets{Top: topPad, Bottom: 12}), layout.Gap(20))
+	if !first {
 		b.Paint(func(l *paint.List, r geom.Rect) {
 			l.Fill(geom.R(r.X, r.Y, r.W, 1), geom.Radii{}, a.p.line)
 		})
@@ -124,7 +129,7 @@ func (a *App) row(c *ui.Context, title, desc string, control func()) {
 			if desc != "" {
 				label(c, desc, 12, a.p.subtle).Lines(2).LineHeight(18.6)
 			}
-		}, layout.Fill(), layout.Gap(4))
+		}, layout.Grow(1), layout.MinW(0), layout.Gap(4))
 		if control != nil {
 			control()
 		}
@@ -156,7 +161,14 @@ func (a *App) choices(c *ui.Context, title, desc string, segmented bool, options
 		value := a.option(title, options[0])
 		if segmented {
 			a.segment(c, value, options, func(v string) { a.SetOption(title, v) })
-		} else if ui.Select(c, &value, ui.Opts(options...)).Width(142).Changed() {
+			return
+		}
+		var width float32
+		style := c.TextStyle(12.5, text.Regular)
+		for _, option := range options {
+			width = max(width, text.Width(option, style))
+		}
+		if ui.Select(c, &value, ui.Opts(options...)).Width(float32(math.Ceil(float64(width))) + 44).Changed() {
 			a.SetOption(title, value)
 		}
 	})
@@ -304,7 +316,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 			})
 		}
 		a.row(c, "片源管理", "导入、切换和测速点播配置与直播列表", func() {
-			if a.action(c, "打开片源管理", lucide.ChevronRight, false) {
+			if a.action(c, "打开片源管理", iconRight, false) {
 				a.Navigate("sources")
 				c.Invalidate()
 			}
@@ -344,7 +356,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		})
 		if a.Preview {
 			a.row(c, "数据目录", "", func() {
-				label(c, "~/Library/Application Support/Yingxia", 12, a.p.muted).Code().NoWrap()
+				label(c, "~/Library/Application Support/Yingxia", 12, a.p.muted).FontFamily("Menlo, monospace").NoWrap()
 				a.action(c, "打开", nil, false)
 			})
 		}
@@ -352,18 +364,18 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		ui.Row(c, func() {
 			a.mark(c, 64, 18)
 			ui.Column(c, func() {
-				label(c, "影匣", 20, a.p.text).Weight(text.Weight(800))
+				label(c, "影匣", 20, a.p.text).LetterSpacing(2).LineHeight(28).Weight(text.Weight(800))
 				version := "版本 0.1.0"
 				if a.Preview {
 					version += "（2026.12.03）· macOS · Apple 芯片"
 				}
-				label(c, version, 12, a.p.subtle)
+				label(c, version, 12, a.p.subtle).LineHeight(16.8)
 				ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.PadVH(3, 10), layout.Gap(6), layout.Middle(),
 					layout.Margin(geom.Insets{Top: 5})).Radius(12).Bg(a.p.field).Body(func() {
 					ui.Div(c, layout.Size(8, 8)).Radius(4).Paint(func(l *paint.List, r geom.Rect) {
 						gradient(l, r, 4, hex(0xff6a3d), hex(0x8b7bff))
 					})
-					label(c, "基于 Tango 构建 · 原生自绘界面", 11.5, a.p.muted).NoWrap()
+					label(c, "基于 Tango 构建 · 原生自绘界面", 11.5, a.p.muted).LineHeight(16).NoWrap()
 				})
 			}, layout.Gap(4), layout.Fill())
 			if a.Preview {
@@ -372,7 +384,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 					label(c, "上次检查：今天 09:12", 12, a.p.subtle)
 				}, layout.AlignItems(layout.AlignEnd), layout.Gap(8))
 			}
-		}, layout.Middle(), layout.Gap(18), layout.PadVH(22, 0))
+		}, layout.Middle(), layout.Gap(18), layout.PadVH(21.6, 0))
 		a.choices(c, "更新渠道", "", true, "正式版", "预览版")
 		a.toggle(c, "自动下载更新", "下载完成后，下次启动时安装", true)
 		a.row(c, "开源许可", "界面框架 Tango 与图标库 Lucide", nil)
@@ -404,7 +416,7 @@ func (a *App) keywords(c *ui.Context) {
 			}
 			keywords := strings.FieldsFunc(a.option("关键词屏蔽", initial), func(r rune) bool { return r == ',' || r == '，' })
 			for i, word := range keywords {
-				if a.textButton(c, strings.TrimSpace(word), lucide.X, 26, a.p.field, a.p.text) {
+				if a.textButton(c, strings.TrimSpace(word), iconClose, 26, a.p.field, a.p.text) {
 					a.SetOption("关键词屏蔽", strings.Join(slices.Delete(slices.Clone(keywords), i, i+1), ","))
 					c.Invalidate()
 				}
@@ -446,9 +458,11 @@ func (a *App) settingsPreview(c *ui.Context, dm bool) {
 				offset := []float64{0, 2.3, 4.6, 5.6}[index]
 				speed := math.Mod(elapsed+offset, 7) / 7
 				width := max(float32(742), b.Rect().W)
-				left := width - (width+820)*float32(speed)
+				style := c.TextStyle(float32(size), text.Semibold)
+				advance := text.Width(message, style)
+				left := width - (advance+820)*float32(speed)
 				label(c, message, float32(size), opacity(danmakuColors[index%3], uint8(min(100, max(0, value))*255/100))).
-					Weight(text.Semibold).Stroke(1, black).NoWrap().
+					Weight(text.Semibold).Shadows(danmakuShadows(black)...).NoWrap().
 					Layout(layout.Abs(left, []float32{12, 46, 80, 28}[index], layout.Unset, layout.Unset))
 			}
 			label(c, "实时预览", 11, opacity(white, 128)).NoWrap().Layout(layout.Abs(layout.Unset, layout.Unset, 10, 8))
@@ -457,10 +471,23 @@ func (a *App) settingsPreview(c *ui.Context, dm bool) {
 			}
 		} else {
 			size, _ := strconv.Atoi(a.option("字幕字号", "24"))
-			sub := label(c, "二十年前，也是这样一个雪夜。", float32(size), white).Weight(text.Medium).
-				Align(ui.AlignCenter).Layout(layout.Abs(0, layout.Unset, 0, 16))
-			if a.option("样式", "描边") == "描边" {
-				sub.Stroke(1.5, black)
+			const caption = "二十年前，也是这样一个雪夜。"
+			style := a.option("样式", "描边")
+			if style == "底框" {
+				ui.Div(c, layout.Abs(0, layout.Unset, 0, 16), layout.Middle()).Body(func() {
+					ui.Div(c, layout.NoStretch(), layout.PadVH(2, 12)).Bg(opacity(black, 158)).Radius(5).Body(func() {
+						label(c, caption, float32(size), white).Weight(text.Medium).LetterSpacing(1).NoWrap()
+					})
+				})
+				return
+			}
+			sub := label(c, caption, float32(size), white).Weight(text.Medium).
+				LetterSpacing(1).Align(ui.AlignCenter).Layout(layout.Abs(0, layout.Unset, 0, 16))
+			switch style {
+			case "描边":
+				sub.Shadows(ui.TextShadow{Blur: 3, Color: black}, ui.TextShadow{Blur: 3, Color: black}, ui.TextShadow{Blur: 2, Color: black})
+			case "阴影":
+				sub.Shadows(ui.TextShadow{Y: 3, Blur: 12, Color: opacity(black, 242)})
 			}
 		}
 	})
@@ -486,7 +513,7 @@ func (a *App) storagePreview(c *ui.Context) {
 				label(c, info, 12, a.p.muted).NoWrap()
 			}, layout.Gap(6), layout.Middle())
 		}
-	}, layout.Gap(18), layout.Margin(geom.Insets{Bottom: 8}))
+	}, layout.Gap(18), layout.Margin(geom.Insets{Bottom: 5}))
 }
 
 func (a *App) settingsKeys(c *ui.Context) {
@@ -506,7 +533,8 @@ func (a *App) settingsKeys(c *ui.Context) {
 			ui.Row(c, func() {
 				for _, item := range rows[start:min(start+2, len(rows))] {
 					ui.Key(c, item.title, func() {
-						row := ui.Div(c, layout.Dir(layout.Row), layout.Fill(), layout.H(46), layout.Middle(), layout.Gap(6))
+						row := ui.Div(c, layout.Dir(layout.Row), layout.Fill(), layout.H(46), layout.Middle(), layout.Gap(4))
+						hover := row.Hovered()
 						if start < len(rows)-2 {
 							row.Paint(func(l *paint.List, r geom.Rect) {
 								l.Fill(geom.R(r.X, r.Bottom()-1, r.W, 1), geom.Radii{}, a.p.line)
@@ -518,27 +546,45 @@ func (a *App) settingsKeys(c *ui.Context) {
 							for _, binding := range item.keys {
 								a.shortcutInput(c, binding)
 							}
-							ui.Gap(c, 24)
+							foreground := theme.Color{}
+							if hover {
+								foreground = a.p.accent
+							}
+							label(c, "修改", 11.5, foreground).NoWrap().
+								Layout(layout.W(24), layout.Margin(geom.Insets{Left: 6}))
 						})
 					})
 				}
 			}, layout.Gap(28))
 		}
-	}, layout.Padding(geom.Insets{Top: 3, Bottom: 5}))
+	}, layout.Padding(geom.Insets{Top: 4, Bottom: 6}))
 }
 
 func (a *App) shortcutInput(c *ui.Context, binding keyBinding) {
 	key := a.binding(binding)
-	width := float32(45)
-	if strings.Contains(key, "+") {
-		width = 75
-	}
-	if ui.HotkeyInput(c, &key).Size(ui.Small).Width(width).AllowBare(true).A11yLabel(binding.label).Changed() {
-		a.Update(func(s *store.State) { s.Preferences.Keys[binding.id] = key })
-		if a.Actions.Keys != nil {
-			a.Actions.Keys()
+	caps := ui.ShortcutKeys(key)
+	style := c.TextStyle(c.Theme.FontSizeSM, text.Medium)
+	width := float32(20)
+	for i, cap := range caps {
+		if i > 0 {
+			width += 4
 		}
+		width += max(20, float32(math.Ceil(float64(text.Width(cap, style))))+8)
 	}
+	ui.ConfigProvider(c).Components(theme.Components{
+		Input: theme.InputToken{
+			Alias: theme.Alias{ColorBorder: theme.Transparent},
+			Bg:    theme.Transparent, HoverBg: theme.Transparent, ActiveBg: a.p.panel,
+			HoverBorderColor: theme.Transparent, ActiveBorderColor: a.p.accent,
+		},
+	}).Body(func() {
+		if ui.HotkeyInput(c, &key).Size(ui.Small).Width(width).AllowBare(true).A11yLabel(binding.label).Changed() {
+			a.Update(func(s *store.State) { s.Preferences.Keys[binding.id] = key })
+			if a.Actions.Keys != nil {
+				a.Actions.Keys()
+			}
+		}
+	})
 }
 
 func (a *App) Bindings() map[string]string {

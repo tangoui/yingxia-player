@@ -77,13 +77,28 @@ func TangoTheme(light bool, accent string) *theme.Theme {
 	t.FontSize, t.LineHeight = 13, 1.35
 	t.Name = fmt.Sprintf("Yingxia/%t/%s", light, accent)
 	t.BgLayout, t.BgContainer, t.BgElevated = p.bg, p.field, p.panel
+	t.RoundShapeBounds = true
 	t.Text, t.TextHeading, t.TextSecondary, t.TextTertiary, t.TextQuaternary = p.text, p.text, p.muted, p.subtle, p.subtle
 	t.Border, t.BorderSecondary, t.TextOnPrimary = p.border, p.line, p.ink
+	rail, railBorder := hex(0x3b3b3b), hex(0x858585)
+	if light {
+		rail, railBorder = hex(0xefefef), hex(0x767676)
+	}
 	return t.Override(theme.Components{
+		TitleBar: theme.TitleBarToken{
+			Height: topHeight, PaddingInline: pageInset, Gap: 8, Bg: p.bg, BorderColor: theme.Transparent,
+			ControlColor: p.muted, ControlInactive: p.subtle, ControlHoverBg: p.hover, ControlActiveBg: p.border,
+			CloseHoverBg: hex(0xc42b1c), CloseActiveBg: hex(0xa32317), CloseHoverColor: white,
+		},
+		Scrollbar: theme.ScrollbarToken{Thickness: 4, ThumbRadius: 2, Thumb: p.border, ThumbHover: p.border},
+		Select: theme.SelectToken{SelectorBg: p.field, ControlRadius: 9, ContentColor: p.text, OptionFontSize: 12.5,
+			ActiveBorderColor: p.accent, HoverBorderColor: p.border},
 		Slider: theme.SliderToken{
-			RailSize: 4, RailBg: p.border, RailHoverBg: p.border,
+			RailSize: 8, RailOverhang: 5, RailBg: rail, RailHoverBg: rail,
+			RailBorderWidth: 1, RailBorderColor: railBorder,
 			TrackBg: p.accent, TrackHoverBg: p.accent,
-			HandleSize: 13, HandleSizeHover: 13, HandleBg: p.accent,
+			HandleSize: 14, HandleSizeHover: 14, HandleBg: p.accent,
+			HandleLineWidth: theme.ZeroPx, HandleLineWidthHover: theme.ZeroPx,
 			HandleColor: p.accent, HandleActiveColor: p.accent,
 		},
 		HotkeyInput: theme.HotkeyInputToken{MinWidth: 26, PaddingInline: 3, KeyGap: 4},

@@ -21,6 +21,34 @@ import (
 	"github.com/tangoui/tango/ui/theme"
 )
 
+const (
+	searchPanelWidth  = 640
+	notificationWidth = 368
+	notificationRight = 120
+	notificationTop   = 54
+)
+
+func (a *App) notificationInset(c *ui.Context) float32 {
+	if !a.DesktopCaption {
+		return notificationRight
+	}
+	tokens := c.ThemeFor(theme.CompTitleBar).Components.TitleBar
+	return notificationRight + 3*tokens.ControlWidth + tokens.Gap - pageInset
+}
+
+func (a *App) closedOverlayFrames(c *ui.Context) {
+	if !a.SearchOpen {
+		width := min(float32(searchPanelWidth), c.Size().W-36)
+		left := sideWidth + (c.Size().W-sideWidth-width)/2
+		a.measuredBox(c, ".sbox", layout.Abs(left, 62, layout.Unset, layout.Unset), layout.Size(width, 92)).
+			Scale(.98).Opacity(0)
+	}
+	if !a.Notifications {
+		a.measuredBox(c, ".ntf", layout.Abs(layout.Unset, notificationTop-6, a.notificationInset(c), layout.Unset),
+			layout.Size(notificationWidth, 2)).Opacity(0)
+	}
+}
+
 func (a *App) overlay(c *ui.Context, width float32, top bool, close func(), content func()) {
 	layer := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenFill}, func() {
 		left := float32(0)
@@ -43,7 +71,11 @@ func (a *App) overlay(c *ui.Context, width float32, top bool, close func(), cont
 			place = layout.JustifyContent(layout.JustifyStart)
 		}
 		ui.Column(c, func() {
-			panel := ui.Div(c, layout.W(min(c.Size().W-36, width)), layout.Shrink(0)).Bg(a.p.panel).Radius(18).Border(1, a.p.border).
+			selector := ".mdbox"
+			if top {
+				selector = ".sbox"
+			}
+			panel := a.measuredBox(c, selector, layout.W(min(c.Size().W-36, width)), layout.Shrink(0)).Bg(a.p.panel).Radius(18).Border(1, a.p.border).
 				Shadow([]paint.Shadow{{Y: 30, Blur: 80, Color: opacity(black, 130)}})
 			panel.Interact(0)
 			motion := c.AnimFrom(panel.ID(), "open", 0, 1, overlayTransition)
@@ -74,19 +106,23 @@ func (a *App) modal(c *ui.Context) {
 			case "history", "remove":
 				a.confirmDialog(c)
 			}
-		}, layout.PadVH(22, 24))
+		}, layout.PadVH(23, 25))
 	})
 }
 
 func (a *App) dialogHeading(c *ui.Context, ic *icon.Icon, title, subtitle string) {
+	margin := float32(18)
+	if a.Modal == "link" {
+		margin = 16
+	}
 	ui.Row(c, func() {
 		ui.Div(c, layout.Size(40, 40), layout.Center()).Radius(12).Bg(opacity(a.p.accent, 38)).Body(func() { ui.Icon(c, ic).Size(20).Color(a.p.accent) })
 		ui.Column(c, func() { heading(c, title, 17, a.p.text); label(c, subtitle, 12, a.p.subtle) }, layout.Fill(), layout.Gap(3))
-		if a.iconButton(c, lucide.X, "关闭", 34, a.p.muted) {
+		if a.iconButton(c, iconClose, "关闭", 34, a.p.muted) {
 			a.closeModal()
 			c.Invalidate()
 		}
-	}, layout.Middle(), layout.Gap(12), layout.Padding(geom.Insets{Bottom: 18}))
+	}, layout.Middle(), layout.Gap(12), layout.Padding(geom.Insets{Bottom: margin}))
 }
 
 func (a *App) field(c *ui.Context, name, placeholder string, value *string, focus bool) (submitted bool) {
@@ -103,7 +139,7 @@ func (a *App) field(c *ui.Context, name, placeholder string, value *string, focu
 }
 
 func (a *App) importDialog(c *ui.Context) {
-	a.dialogHeading(c, lucide.Database, "导入片源", "配置只保存在本机，影匣不内置任何片源")
+	a.dialogHeading(c, iconDatabase, "导入片源", "配置只保存在本机，影匣不内置任何片源")
 	current := "点播配置"
 	if a.ImportKind == "live" {
 		current = "直播列表"
@@ -158,7 +194,7 @@ func (a *App) importDialog(c *ui.Context) {
 				a.importStart(c)
 			}
 		}
-	}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Top: 22}))
+	}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Top: 10}))
 }
 
 func (a *App) importTabs(c *ui.Context, current string) {
@@ -202,7 +238,7 @@ func (a *App) importProgress(c *ui.Context) {
 				case a.ImportDone:
 					color = a.p.text
 					icon.Bg(hex(0x2fbf86)).Border(2, hex(0x2fbf86)).
-						Body(func() { ui.Icon(c, lucide.Check).Size(13).Color(white) })
+						Body(func() { ui.Icon(c, iconCheck).Size(13).Color(white) })
 				case index == 0:
 					color = a.p.text
 					icon.Body(func() { ui.Icon(c, lucide.LoaderCircle).Size(20).Color(a.p.accent) })
@@ -257,38 +293,43 @@ func detectLink(raw string) (string, *url.URL) {
 }
 
 func (a *App) linkDialog(c *ui.Context) {
-	a.dialogHeading(c, lucide.Link, "打开链接", "视频直链、m3u8，或网盘分享链接")
+	a.dialogHeading(c, iconLink, "打开链接", "视频直链、m3u8，或网盘分享链接")
 	submitted := false
-	ui.Column(c, func() {
-		label(c, "链接", 12, a.p.muted).LineHeight(17)
-		in := ui.Input(c, &a.Link).Placeholder("粘贴链接，例如 https://…/index.m3u8").A11yLabel("链接").Layout(layout.H(40))
-		if a.focusDialog {
-			in.Focus()
-			a.focusDialog = false
+	field := a.measuredBox(c, ".fld", layout.Margin(geom.Insets{Bottom: 14}))
+	var kind string
+	var address *url.URL
+	field.Body(func() {
+		ui.Column(c, func() {
+			label(c, "链接", 12, a.p.muted).LineHeight(17)
+			in := ui.Input(c, &a.Link).Placeholder("粘贴链接，例如 https://…/index.m3u8").A11yLabel("链接").Size(ui.Large)
+			if a.focusDialog {
+				in.Focus()
+				a.focusDialog = false
+			}
+			submitted = in.Submitted()
+		}, layout.Gap(7))
+		kind, address = detectLink(a.Link)
+		message := "等待粘贴链接"
+		if kind != "" {
+			message = "识别为：" + kind
+		} else if a.Link != "" {
+			message = "请输入有效的 HTTP 或 HTTPS 链接"
 		}
-		submitted = in.Submitted()
-	}, layout.Gap(7))
-	kind, address := detectLink(a.Link)
-	message := "等待粘贴链接"
-	if kind != "" {
-		message = "识别为：" + kind
-	} else if a.Link != "" {
-		message = "请输入有效的 HTTP 或 HTTPS 链接"
-	}
-	color, background, ic := a.p.subtle, a.p.field, lucide.Info
-	if kind != "" {
-		color, background, ic = hex(0x2fbf86), opacity(hex(0x2fbf86), 38), lucide.Check
-	}
-	ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.PadVH(3, 10), layout.Middle(), layout.Gap(6),
-		layout.Margin(geom.Insets{Top: 9, Bottom: 14})).Radius(12).Bg(background).Body(func() {
-		ui.Icon(c, ic).Size(14).Color(color)
-		label(c, message, 12, color).NoWrap()
+		color, background, ic := a.p.subtle, a.p.field, iconInfo
+		if kind != "" {
+			color, background, ic = hex(0x2fbf86), opacity(hex(0x2fbf86), 38), iconCheck
+		}
+		ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.PadVH(3, 10), layout.Middle(), layout.Gap(6),
+			layout.Margin(geom.Insets{Top: 9}), layout.H(23)).Radius(12).Bg(background).Body(func() {
+			ui.Icon(c, ic).Size(14).Color(color)
+			label(c, message, 12, color).LineHeight(17).NoWrap()
+		})
 	})
 	advanced := ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.H(18), layout.Middle(), layout.Gap(4),
-		layout.Margin(geom.Insets{Bottom: 12}))
+		layout.Margin(geom.Insets{Bottom: 11}))
 	hit := buttonBox(advanced, "高级：自定义请求头")
 	advanced.Body(func() {
-		icon := lucide.ChevronRight
+		icon := iconRight
 		if a.Advanced {
 			icon = lucide.ChevronDown
 		}
@@ -339,7 +380,7 @@ func (a *App) linkDialog(c *ui.Context) {
 			a.closeModal()
 			c.Invalidate()
 		}
-		if a.action(c, "播放", lucide.Play, true) {
+		if a.action(c, "播放", iconPlay, true) {
 			play()
 		}
 	}, layout.Gap(10), layout.Padding(geom.Insets{Top: 22}))
@@ -375,26 +416,31 @@ func (a *App) confirmDialog(c *ui.Context) {
 }
 
 func (a *App) searchOverlay(c *ui.Context) {
-	a.overlay(c, 640, true, a.closeSearch, func() {
+	a.overlay(c, searchPanelWidth, true, a.closeSearch, func() {
 		ui.Row(c, func() {
-			ui.Icon(c, lucide.Search).Size(20).Color(a.p.subtle)
-			in := ui.Input(c, &a.Query).Borderless().Placeholder("搜索影片、演员、类型").A11yLabel("搜索").Layout(layout.Fill(), layout.H(45))
-			if a.focusSearch {
-				in.Focus()
-				a.focusSearch = false
-			}
-			if in.Changed() && !a.Preview {
-				if a.Actions.CancelSearch != nil {
-					a.Actions.CancelSearch()
+			ui.Icon(c, iconSearch).Size(20).Color(a.p.subtle)
+			ui.ConfigProvider(c).Components(theme.Components{Input: theme.InputToken{
+				PaddingInline: 1, InputFontSize: 17,
+			}}).Body(func() {
+				in := ui.Input(c, &a.Query).Borderless().Placeholder("搜索片名、演员，跨所有片源").
+					A11yLabel("搜索").Layout(layout.Grow(1), layout.MinW(0), layout.H(24))
+				if a.focusSearch {
+					in.Focus()
+					a.focusSearch = false
 				}
-				a.searchAt = c.Now().Add(240 * time.Millisecond)
-			}
-			if in.Submitted() {
-				a.runSearch(a.Query)
-				c.Invalidate()
-			}
-			a.keyCap(c, "Esc")
-		}, layout.H(58), layout.Middle(), layout.Gap(10), layout.PadVH(0, 18))
+				if in.Changed() && !a.Preview {
+					if a.Actions.CancelSearch != nil {
+						a.Actions.CancelSearch()
+					}
+					a.searchAt = c.Now().Add(240 * time.Millisecond)
+				}
+				if in.Submitted() {
+					a.runSearch(a.Query)
+					c.Invalidate()
+				}
+			})
+			a.keyCap(c, "ESC")
+		}, layout.H(58), layout.Middle(), layout.Gap(10), layout.PadVH(0, 19))
 		ui.Div(c, layout.H(1)).Bg(a.p.line)
 		ui.Scroll(c, func() {
 			ui.Column(c, func() {
@@ -425,10 +471,11 @@ func (a *App) searchOverlay(c *ui.Context) {
 				}
 				if status != "" {
 					ui.Row(c, func() {
-						label(c, status, 12, a.p.subtle).NoWrap()
+						label(c, status, 12, a.p.subtle).LineHeight(17).NoWrap()
 						ui.Div(c, layout.H(3), layout.Grow(1)).Radius(2).Bg(a.p.field).Paint(func(l *paint.List, r geom.Rect) {
 							if !a.SearchBusy {
-								gradient(l, r, 2, a.p.accent, a.p.glow)
+								l.LinearStops(r, geom.Rad(2), geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
+									paint.Stop{Offset: 0, Color: a.p.accent}, paint.Stop{Offset: 1, Color: a.p.glow})
 							}
 						})
 					}, layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Bottom: 12}))
@@ -440,11 +487,23 @@ func (a *App) searchOverlay(c *ui.Context) {
 				if a.SearchBusy || len(result) == 0 {
 					title = "跨站搜索「" + q + "」"
 				}
-				if a.textButton(c, title, lucide.ChevronRight, 38, a.p.field, a.p.muted) {
+				ui.Gap(c, 10)
+				footer := ui.Div(c, layout.Dir(layout.Row), layout.H(38), layout.Center(), layout.Gap(4)).
+					Radius(10).Bg(a.p.field)
+				hit := buttonBox(footer, title)
+				color := a.p.muted
+				if hit.Hovered || hit.FocusVisible {
+					color = a.p.accent
+				}
+				footer.Body(func() {
+					label(c, title, 12.5, color).LineHeight(18).NoWrap()
+					ui.Icon(c, iconRight).Size(15).Color(color)
+				})
+				if hit.Clicked {
 					a.runSearch(q)
 					c.Invalidate()
 				}
-			}, layout.Padding(geom.Insets{Top: 14, Left: 18, Right: 18, Bottom: 18}))
+			}, layout.Padding(geom.Insets{Top: 14, Left: 19, Right: 19, Bottom: 19}))
 		}, layout.MaxH(max(100, c.Size().H-190)))
 	})
 }
@@ -526,7 +585,7 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 		if compact {
 			b.Style(layout.Middle())
 		} else {
-			b.Bg(a.p.panel).Border(1, a.p.line)
+			a.observeBounds(".ritem", b).Bg(a.p.panel).Border(1, a.p.line)
 		}
 		open := func() {
 			a.closeSearch()
@@ -541,6 +600,10 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 		}
 		b.Body(func() {
 			a.art(c, m, false, true, layout.Size(w, h), layout.Shrink(0))
+			textLayout := layout.Fill()
+			if compact {
+				textLayout = layout.Grow(1)
+			}
 			ui.Column(c, func() {
 				size, weight := float32(19), text.Bold
 				if compact {
@@ -559,14 +622,17 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 						label(c, fmt.Sprintf("%.1f", m.Score), 16, hex(0xffb020)).Weight(text.Weight(800)).Italic()
 					}
 				}, layout.Gap(10), layout.Middle())
-				meta := strings.Trim(m.Category+" · "+movieMeta(m), " ·")
+				meta := strings.Trim(m.Category+" · "+movieMetaWithGenres(m), " ·")
 				if !compact {
-					meta = strings.Trim(meta+" · "+m.Notes, " ·")
+					meta = strings.Trim(meta+" · "+episodeStatus(m), " ·")
 				}
 				ui.Row(c, func() {
-					label(c, meta, 12.5, a.p.subtle).Ellipsis()
 					if compact && m.Score > 0 {
-						label(c, fmt.Sprintf("%.1f", m.Score), 12, hex(0xffc857)).Weight(text.Bold).NoWrap()
+						ui.RichText(c, ui.Span{Text: meta + " · ", Color: a.p.subtle},
+							ui.Span{Text: strconv.FormatFloat(m.Score, 'f', -1, 64), Color: hex(0xffc857), Bold: true}).
+							Size(12)
+					} else {
+						label(c, meta, 12.5, a.p.subtle).Ellipsis()
 					}
 				}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Top: map[bool]float32{true: 5, false: 7}[compact]}))
 				if !compact && m.Description != "" {
@@ -579,17 +645,17 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 				a.searchSources(c, m, compact)
 				if !compact {
 					ui.Row(c, func() {
-						if a.action(c, "立即播放", lucide.Play, true) {
+						if a.action(c, "立即播放", iconPlay, true) {
 							open()
 						}
-						if a.action(c, "追剧", lucide.Bookmark, false) {
+						if a.action(c, "追剧", iconBookmark, false) {
 							a.toggleFollow(m)
 							c.Invalidate()
 						}
 					}, layout.Gap(8), layout.Margin(geom.Insets{Top: 14}))
 				}
-			}, layout.Fill())
-			if compact && a.action(c, "播放", lucide.Play, true) {
+			}, textLayout, layout.MinW(0))
+			if compact && a.action(c, "播放", iconPlay, true) {
 				open()
 			}
 		})
@@ -638,7 +704,8 @@ func (a *App) searchSources(c *ui.Context, m Movie, compact bool) {
 		if compact {
 			label(c, fmt.Sprintf("共 %d 个来源已合并", len(sources)), 11, a.p.subtle).NoWrap()
 		}
-	}, layout.Gap(6), layout.WrapItems(), layout.Margin(geom.Insets{Top: map[bool]float32{true: 8, false: 12}[compact]}))
+	}, layout.Gap(map[bool]float32{true: 5, false: 6}[compact]), layout.WrapItems(),
+		layout.Margin(geom.Insets{Top: map[bool]float32{true: 8, false: 12}[compact]}))
 }
 
 func (a *App) results(c *ui.Context) {
@@ -647,7 +714,7 @@ func (a *App) results(c *ui.Context) {
 		summary += " · 已搜索 18 个站点，跳过 3 个失效站点"
 	}
 	a.pageHead(c, "“"+a.Query+"”的搜索结果", summary, func() {
-		if a.SearchBusy && a.action(c, "取消搜索", lucide.X, false) && a.Actions.CancelSearch != nil {
+		if a.SearchBusy && a.action(c, "取消搜索", iconClose, false) && a.Actions.CancelSearch != nil {
 			a.Actions.CancelSearch()
 		}
 	})
@@ -698,8 +765,8 @@ func (a *App) results(c *ui.Context) {
 }
 
 func (a *App) notificationPanel(c *ui.Context) {
-	panel := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenTopRight, Margin: 54, ShiftX: -66}, func() {
-		b := ui.Div(c, layout.W(368), layout.Pad(1)).Bg(a.p.panel).Radius(16).Border(1, a.p.border).
+	panel := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenTopRight, Margin: notificationTop, ShiftX: notificationTop - a.notificationInset(c)}, func() {
+		b := a.measuredBox(c, ".ntf", layout.W(notificationWidth), layout.Pad(1)).Bg(a.p.panel).Radius(16).Border(1, a.p.border).
 			Shadow([]paint.Shadow{{Y: 20, Blur: 60, Color: opacity(black, 115)}})
 		motion := c.AnimFrom(b.ID(), "enter", 0, 1, veilTransition)
 		b.Transform(geom.Translate(0, -6*(1-motion))).Opacity(motion).Body(func() {
@@ -732,11 +799,11 @@ func (a *App) notificationPanel(c *ui.Context) {
 					}
 					row.Body(func() {
 						if len(matches) > 0 {
-							a.art(c, matches[0], true, false, layout.Size(80, 45), layout.Shrink(0))
+							a.artVariant(c, matches[0], posterVariant{landscape: true, seed: 2}, layout.Size(80, 58), layout.Shrink(0))
 						} else {
 							ui.Div(c, layout.Size(80, 45), layout.Center(), layout.Shrink(0)).Radius(7).
 								Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 7, a.p.accent, a.p.glow) }).
-								Body(func() { ui.Icon(c, lucide.Download).Size(18).Color(white) })
+								Body(func() { ui.Icon(c, iconDownload).Size(58).Color(white) })
 						}
 						ui.Column(c, func() {
 							label(c, item.movie, 13, a.p.text).LineHeight(18).Weight(text.Semibold)

@@ -9,8 +9,12 @@ import (
 )
 
 // previewScene draws the prototype's synthetic video frame for headless scenarios.
-func previewScene(c *ui.Context, hue int, moon bool) {
+func (a *App) previewScene(c *ui.Context, hue int, moon bool) {
 	ui.Div(c, fillBounds()).Paint(func(l *paint.List, r geom.Rect) {
+		if a.previewFrame != nil {
+			l.DrawImage(a.previewFrame, r, geom.Radii{})
+			return
+		}
 		top, middle, bottom := 18, 42, 60
 		if moon {
 			top, middle, bottom = 8, 22, 30

@@ -13,22 +13,50 @@ if [[ $# -eq 3 ]]; then
   baseline="$(cd "$3" && pwd)"
 fi
 cd "$(dirname "$0")/../.."
-if [[ -z "$baseline" ]]; then
-  node tools/visual/prototype.cjs "$prototype" "$report"
-  python3 tools/visual/report.py art "$report"
-else
-  test "$baseline" != "$report"
-  if [[ -L "$report/prototype" ]]; then
-    rm "$report/prototype"
-  fi
-  if [[ -e "$report/prototype" ]]; then
-    echo "Refusing to replace existing $report/prototype" >&2
-    exit 2
-  fi
-  ln -s "$baseline/prototype" "$report/prototype"
+if [[ "$baseline" == "$report" ]]; then
+  echo 'The report and first-round directories must be different.' >&2
+  exit 2
 fi
-art_root="${baseline:-$report}/art"
-mkdir -p "$report/tango"
-YINGXIA_SCREENSHOTS="$report/tango" YINGXIA_VISUAL_ART="$art_root" \
-  go test ./internal/appui -count=1 -run '^TestHeadlessPages$'
-python3 tools/visual/report.py compare "$report" "$baseline"
+if [[ -L "$report/prototype" ]]; then
+  echo 'Use a report directory with its own prototype captures.' >&2
+  exit 2
+fi
+# Keep the last report readable if either capture is interrupted. A sibling
+# staging directory also keeps the relative links to the first-round report.
+capture="$(mktemp -d "$(dirname "$report")/.yingxia-visual.XXXXXX")"
+trap 'rm -rf "$capture"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+if [[ "${YINGXIA_VISUAL_REUSE_ART:-}" == 1 ]]; then
+  cp -R "$report/art" "$capture/art"
+fi
+node tools/visual/prototype.cjs "$prototype" "$capture"
+if [[ "${YINGXIA_VISUAL_REUSE_ART:-}" != 1 ]]; then
+  python3 tools/visual/report.py art "$capture"
+fi
+mkdir -p "$capture/tango"
+YINGXIA_SCREENSHOTS="$capture/tango" YINGXIA_VISUAL_ART="$capture/art" \
+  YINGXIA_VISUAL_INTERACTIONS="$capture/prototype/interactions.json" \
+  YINGXIA_WINDOW_SCREENSHOTS="$capture/windows" \
+  go test ./internal/appui -count=1 -run '^(TestHeadlessPages|TestDesktopWindowChrome)$'
+status=0
+python3 tools/visual/report.py compare "$capture" "$baseline" || status=$?
+# Publish failed visual comparisons for review, provided the report is complete.
+for file in index.html scores.json positions.json; do
+  if [[ ! -s "$capture/$file" ]]; then
+    echo "No complete visual report was generated." >&2
+    exit 1
+  fi
+done
+for directory in art prototype tango pair heat windows; do
+  if [[ -e "$report/$directory" ]]; then
+    mv "$report/$directory" "$capture/$directory.previous"
+  fi
+  mv "$capture/$directory" "$report/$directory"
+done
+for file in index.html scores.json positions.json positions-first-round.json; do
+  if [[ -f "$capture/$file" ]]; then
+    mv "$capture/$file" "$report/$file"
+  fi
+done
+exit "$status"
