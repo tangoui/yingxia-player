@@ -471,9 +471,19 @@ func (a *App) settingsPreview(c *ui.Context, dm bool) {
 			}
 		} else {
 			size, _ := strconv.Atoi(a.option("字幕字号", "24"))
-			sub := label(c, "二十年前，也是这样一个雪夜。", float32(size), white).Weight(text.Medium).
+			const caption = "二十年前，也是这样一个雪夜。"
+			style := a.option("样式", "描边")
+			if style == "底框" {
+				ui.Div(c, layout.Abs(0, layout.Unset, 0, 16), layout.Middle()).Body(func() {
+					ui.Div(c, layout.NoStretch(), layout.PadVH(2, 12)).Bg(opacity(black, 158)).Radius(5).Body(func() {
+						label(c, caption, float32(size), white).Weight(text.Medium).LetterSpacing(1).NoWrap()
+					})
+				})
+				return
+			}
+			sub := label(c, caption, float32(size), white).Weight(text.Medium).
 				LetterSpacing(1).Align(ui.AlignCenter).Layout(layout.Abs(0, layout.Unset, 0, 16))
-			switch a.option("样式", "描边") {
+			switch style {
 			case "描边":
 				sub.Shadows(ui.TextShadow{Blur: 3, Color: black}, ui.TextShadow{Blur: 3, Color: black}, ui.TextShadow{Blur: 2, Color: black})
 			case "阴影":

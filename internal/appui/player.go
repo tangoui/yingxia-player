@@ -3,6 +3,7 @@ package appui
 import (
 	"fmt"
 	"maps"
+	"math"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -542,6 +543,9 @@ func (a *App) seekBar(c *ui.Context, p *playerState, mini bool) {
 		} else if hit.Hovered || hit.Pressed {
 			thickness = 6
 		}
+		if a.Preview && !mini && hit.Hovered {
+			a.seekHeatmap(l, r)
+		}
 		track := geom.R(r.X, r.Y+(height-thickness)/2, r.W, thickness)
 		l.Fill(track, geom.Rad(radius), opacity(white, 51))
 		l.Fill(geom.R(track.X, track.Y, track.W*min(position+.12, 1), track.H), geom.Rad(radius), opacity(white, 77))
@@ -575,10 +579,32 @@ func (a *App) seekBar(c *ui.Context, p *playerState, mini bool) {
 			ui.Column(c, func() {
 				ui.Div(c, layout.Size(170, 96), layout.Dir(layout.Stack)).Radius(8).Border(2, opacity(white, 230)).Clip().
 					Body(func() { a.art(c, p.movie, true, false, fillBounds()) })
-				label(c, playbackTime(float64(at)*p.duration()), 12, white).Align(ui.AlignCenter).Weight(text.Semibold)
+				label(c, playbackTime(float64(at)*p.duration()), 12, white).Align(ui.AlignCenter).Weight(text.Semibold).
+					Shadows(ui.TextShadow{Y: 1, Blur: 4, Color: black})
 			}, layout.Abs(offset-85, layout.Unset, layout.Unset, 26), layout.W(170), layout.Gap(6))
 		})
 	}
+}
+
+// seekHeatmap is the deterministic viewing-activity curve for preview media.
+func (a *App) seekHeatmap(l *paint.List, r geom.Rect) {
+	bottom := r.Bottom() - 6
+	path := paint.NewPath().MoveTo(r.X, bottom)
+	seed := uint32(42)
+	for x := 0; x <= 400; x += 8 {
+		seed = 1664525*seed + 1013904223
+		sample := float64(x)
+		peak := 11.0
+		if x > 240 && x < 300 {
+			peak = 20
+		}
+		height := (math.Sin(sample*.05)*.3 + .5 + math.Sin(sample*.013+1)*.4) * peak
+		height += 3 * float64(seed) / (1 << 32)
+		path.LineTo(r.X+r.W*float32(x)/400, bottom-float32(min(21, height)))
+	}
+	path.LineTo(r.Right(), bottom).Close()
+	l.Path(path, opacity(a.p.accent, 80))
+	l.StrokePath(path, paint.StrokeStyle{Width: 1}, opacity(a.p.accent, 230))
 }
 
 func (a *App) toggleSwitch(c *ui.Context, name string, value *bool, inactive theme.Color) bool {
@@ -902,11 +928,17 @@ func (a *App) episodeOptions(c *ui.Context, p *playerState) {
 				}
 			}
 		}, layout.H(42), layout.Middle(), layout.Gap(6)).Paint(playerOptionBorder)
-		ui.Row(c, func() {
+		timer := ui.Div(c, layout.Dir(layout.Row), layout.H(42), layout.Middle()).Paint(playerOptionBorder)
+		hit := buttonBox(timer, "定时关闭")
+		timer.Body(func() {
 			label(c, "定时关闭", 13, opacity(white, 217)).NoWrap()
 			ui.Spacer(c)
 			label(c, "不开启 ›", 11.5, opacity(white, 115)).NoWrap()
-		}, layout.H(42), layout.Middle()).Paint(playerOptionBorder)
+		})
+		if hit.Clicked {
+			a.Message("定时关闭：本集播完后")
+			c.Invalidate()
+		}
 	})
 }
 

@@ -54,9 +54,9 @@ const controls = [
   '.minictl .x', '.hero .list button:nth-child(2)', '.grid .card .pic', '.grid .card:nth-child(2) .pic',
   '.grid .card .pic', '.grid .card .pic', '.grid .card .pic', '.grid .card .pic',
   '.lchans .ch', '.fitem', '.fitem', '.cfg .btn', '.stnav button:first-child',
-  '.stnav button:nth-child(2)', '.stnav button:nth-child(2)', '.stnav button:nth-child(2)',
+  '#st-subt .stseg button:last-child', '.stnav button:nth-child(2)', '.stnav button:nth-child(2)',
   '.pbody .ep:nth-child(2)', '.lines button:nth-child(2)', '.minirel .card .pic',
-  '.pbot .cb', '.hero .list button:nth-child(2)', '.grid .card:nth-child(2) .pic',
+  '#seek', '.hero .list button:nth-child(2)', '.grid .card:nth-child(2) .pic',
   '[data-k="综艺"]', '.mdf .btn.ghost',
 ];
 const legacyCount = cases.length;
@@ -138,8 +138,13 @@ async function captureCases(browser) {
         if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Target is covered');
         return {x, y, logicalX:x - win.x, logicalY:y - win.y};
       });
-      await page.mouse.move(point.x, point.y);
-      interactions[name] = {selector:hover, x:point.logicalX, y:point.logicalY};
+      const click = baseName === 'settings-subtitle';
+      if (click) {
+        await page.mouse.click(point.x, point.y);
+      } else {
+        await page.mouse.move(point.x, point.y);
+      }
+      interactions[name] = {selector:hover, x:point.logicalX, y:point.logicalY, click};
     } else if (hover) {
       await page.locator(hover).first().hover({timeout:3000});
     }

@@ -113,6 +113,7 @@ func TestHeadlessPages(t *testing.T) {
 	type interaction struct {
 		Selector string
 		X, Y     float32
+		Click    bool
 	}
 	var interactions map[string]interaction
 	if path := os.Getenv("YINGXIA_VISUAL_INTERACTIONS"); path != "" {
@@ -240,7 +241,14 @@ func TestHeadlessPages(t *testing.T) {
 				pointer[name] = geom.Pt(target.X, target.Y)
 			}
 			if at, ok := pointer[name]; ok {
-				d.Move(at)
+				if interactions[state].Click {
+					d.Click(at)
+					if name == "settings-subtitle" && a.option("样式", "") != "底框" {
+						t.Fatalf("subtitle style click left %q selected", a.option("样式", ""))
+					}
+				} else {
+					d.Move(at)
+				}
 				img = d.Frame()
 			}
 			if img.Bounds().Dx() != width*scale || img.Bounds().Dy() != height*scale {
