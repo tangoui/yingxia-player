@@ -417,13 +417,14 @@ func (a *App) styledAction(c *ui.Context, s string, ic *icon.Icon, kind actionKi
 			}
 		})
 	case glassButton:
-		col, bg = white, opacity(white, 36)
+		col, bg = white, theme.Color{}
+		glass := opacity(white, 36)
 		if hover {
-			bg = opacity(white, 56)
+			glass = opacity(white, 56)
 		}
-		box.Border(1, opacity(white, 41)).Paint(func(l *paint.List, r geom.Rect) {
+		box.Paint(func(l *paint.List, r geom.Rect) {
 			l.BackdropBlur(r, geom.Rad(radius), 10)
-			l.Fill(r, geom.Rad(radius), bg)
+			l.Fill(r, geom.Rad(radius), glass)
 			l.Stroke(r, geom.Rad(radius), 1, opacity(white, 41))
 		})
 	default:
