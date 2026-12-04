@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +76,7 @@ func TestMPVLocalAndDemo(t *testing.T) {
 
 func verifyMPV(t *testing.T, request Request) {
 	app := tango.New(tango.Options{Name: "Yingxia mpvlive"})
-	engine := &Engine{create: func(_ func(video.Event)) (backend, error) {
+	engine := &Engine{create: func(_ bool, _ func(video.Event)) (backend, error) {
 		return video.New(app, video.Options{})
 	}}
 	defer engine.Close()
@@ -106,5 +108,99 @@ func verifyMPV(t *testing.T, request Request) {
 	}
 	if state := wait(func(s Snapshot) bool { return s.Position >= 7*time.Second }); state.Position < 7*time.Second {
 		t.Fatalf("seek did not take effect: %+v", state)
+	}
+}
+
+func TestMPVAudio(t *testing.T) {
+	dir := t.TempDir()
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal("mpvlive audio fixtures require ffmpeg:", err)
+	}
+	runFFmpeg := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), ffmpeg, append([]string{"-nostdin", "-loglevel", "error"}, args...)...)
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg: %v: %s", err, output)
+		}
+	}
+
+	tone := "sine=frequency=440:duration=12"
+	withCover := filepath.Join(dir, "01.mp3")
+	withoutCover := filepath.Join(dir, "02.flac")
+	cover := filepath.Join(t.TempDir(), "cover.jpg")
+	runFFmpeg("-f", "lavfi", "-i", "color=c=0xca401a:s=192x192", "-frames:v", "1", cover)
+	runFFmpeg("-f", "lavfi", "-i", tone, "-i", cover,
+		"-map", "0:a", "-map", "1:v", "-c:a", "libmp3lame", "-c:v", "copy", "-disposition:v", "attached_pic",
+		"-metadata", "title=Test Title", "-metadata", "artist=Test Artist", "-metadata", "album=Test Album", withCover)
+	runFFmpeg("-f", "lavfi", "-i", tone, withoutCover)
+	runFFmpeg("-f", "lavfi", "-i", tone, "-c:a", "aac", "-hls_time", "2", "-hls_list_size", "0", filepath.Join(dir, "radio.m3u8"))
+
+	server := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	defer server.Close()
+	app := tango.New(tango.Options{Name: "Yingxia audio mpvlive"})
+	e := &Engine{create: func(_ bool, _ func(video.Event)) (backend, error) {
+		return video.New(app, video.Options{})
+	}}
+	defer e.Close()
+
+	for _, tc := range []struct {
+		name, path     string
+		embedded, live bool
+	}{
+		{"embedded MP3", withCover, true, false},
+		{"untagged FLAC", withoutCover, false, false},
+		{"HLS radio", server.URL + "/radio.m3u8", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := Request{Address: tc.path, Local: !tc.live, Live: tc.live, Speed: 1}
+			e.Open(time.Now(), req)
+			wait := func(predicate func(Snapshot) bool) Snapshot {
+				t.Helper()
+				deadline := time.Now().Add(8 * time.Second)
+				for time.Now().Before(deadline) {
+					state := e.Poll(time.Now(), store.Skip{})
+					if state.Err != nil {
+						t.Fatal(state.Err)
+					}
+					if predicate(state) {
+						return state
+					}
+					time.Sleep(40 * time.Millisecond)
+				}
+				t.Fatalf("audio did not reach expected state: %+v", e.Poll(time.Now(), store.Skip{}))
+				return Snapshot{}
+			}
+			state := wait(func(s Snapshot) bool { return s.AudioOnly && s.Phase == video.Ready && s.Position > 0 })
+			if !tc.embedded && (state.Width != 0 || state.Height != 0) {
+				t.Fatalf("unexpected video dimensions: %+v", state)
+			}
+			if tc.embedded {
+				info := ReadAudioInfo(tc.path)
+				if info.Title != "Test Title" || info.Artist != "Test Artist" || info.Album != "Test Album" || info.Cover == nil {
+					t.Fatalf("local tags: %+v", info)
+				}
+				if img := captureAudioCover(e.player); img != nil {
+					t.Logf("Tango exported the attached picture at %s from libmpv", img.Bounds())
+				} else {
+					t.Log("Tango with null video output could not export an attached picture")
+				}
+			} else if !tc.live {
+				info := ReadAudioInfo(tc.path).WithFallback(filepath.Base(tc.path))
+				if info.Title != "02.flac" || info.Cover != nil || info.Artist != "" || info.Album != "" {
+					t.Fatalf("untagged audio fallback: %+v", info)
+				}
+			}
+			if err := e.SetPaused(true); err != nil {
+				t.Fatal(err)
+			}
+			wait(func(s Snapshot) bool { return s.Paused })
+			if !tc.live {
+				if err := e.Seek(5); err != nil {
+					t.Fatal(err)
+				}
+				wait(func(s Snapshot) bool { return s.Position >= 4*time.Second })
+			}
+		})
 	}
 }

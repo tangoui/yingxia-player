@@ -9,7 +9,12 @@
     { "ext": "mp4", "name": "MP4 视频", "role": "viewer", "mime": "video/mp4" },
     { "ext": "mkv", "name": "Matroska 视频", "role": "viewer", "mime": "video/x-matroska" },
     { "ext": "mov", "name": "QuickTime 视频", "role": "viewer", "mime": "video/quicktime" },
-    { "ext": "webm", "name": "WebM 视频", "role": "viewer", "mime": "video/webm" }
+    { "ext": "webm", "name": "WebM 视频", "role": "viewer", "mime": "video/webm" },
+    { "ext": "mp3", "name": "MP3 音频", "role": "viewer", "mime": "audio/mpeg" },
+    { "ext": "flac", "name": "FLAC 音频", "role": "viewer", "mime": "audio/flac" },
+    { "ext": "m4a", "name": "M4A 音频", "role": "viewer", "mime": "audio/mp4" },
+    { "ext": "wav", "name": "Wave 音频", "role": "viewer", "mime": "audio/wav" },
+    { "ext": "ogg", "name": "Ogg 音频", "role": "viewer", "mime": "audio/ogg" }
   ],
   "nativeLibraries": [
     { "target": "darwin/arm64", "path": "dist-libs/macos-arm64/libmpv.2.dylib", "licenses": ["dist-libs/macos-arm64/mpv-license.txt"] },

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tangoui/yingxia-player/internal/media"
 	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
@@ -349,11 +350,12 @@ func (a *App) local(c *ui.Context) {
 	drop.Body(func() {
 		ui.Div(c, layout.Size(60, 60), layout.Center()).Bg(opacity(a.p.accent, 40)).Radius(18).Body(func() { ui.Icon(c, iconDownload).Size(28).Color(a.p.accent) })
 		ui.Column(c, func() {
-			heading(c, "把视频拖到这里开始播放", 16, a.p.text)
-			description := "支持 MKV、MP4、MOV、AVI、RMVB、TS、FLV 等常见格式"
+			title, description := "把音频或视频拖到这里开始播放", "支持 MP3、FLAC、WAV、MKV、MP4 等常见格式"
 			if a.Preview {
+				title = "把视频拖到这里开始播放"
 				description = "支持 MKV、MP4、MOV、AVI、RMVB、TS、FLV 等 16 种格式，硬件解码。\n自动加载同名字幕、匹配弹幕，同一文件夹按集数顺序连播。"
 			}
+			heading(c, title, 16, a.p.text)
 			label(c, description, 12.5, a.p.subtle).LineHeight(20)
 		}, layout.Gap(6))
 	})
@@ -461,6 +463,15 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 							a.localBadge(c, "字幕", false)
 						}
 					}, layout.Abs(6, 6, layout.Unset, layout.Unset), layout.Gap(4))
+				}
+				if !a.Preview {
+					if path, ok := strings.CutPrefix(movie.Key, "file:"); ok {
+						kind := "视频"
+						if media.FileKind(path) == media.Audio {
+							kind = "音频"
+						}
+						ui.Div(c, layout.Abs(6, 6, layout.Unset, layout.Unset)).Body(func() { a.localBadge(c, kind, false) })
+					}
 				}
 				if movie.Notes != "" {
 					ui.Div(c, layout.Abs(layout.Unset, layout.Unset, 6, 8), layout.PadVH(2, 6)).Radius(5).Bg(opacity(black, 166)).

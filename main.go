@@ -5,11 +5,11 @@ import (
 	"errors"
 	"flag"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime"
 
 	"github.com/tangoui/yingxia-player/internal/appui"
+	"github.com/tangoui/yingxia-player/internal/media"
 	"github.com/tangoui/yingxia-player/internal/playback"
 	"github.com/tangoui/yingxia-player/internal/store"
 
@@ -192,13 +192,10 @@ func chooseFile(app *tango.App, surface *tango.Surface, runner *ui.Runner, view 
 		view.AddSubtitle(path)
 	case "folder":
 		go func() {
-			files, err := os.ReadDir(path)
-			var movies []appui.Movie
+			files, err := media.Directory(path, media.Unknown)
+			movies := make([]appui.Movie, 0, len(files))
 			for _, file := range files {
-				if file.IsDir() || !appui.VideoFile(file.Name()) {
-					continue
-				}
-				movies = append(movies, appui.LocalMovie(filepath.Join(path, file.Name()), file.Name()))
+				movies = append(movies, appui.LocalMovie(file, filepath.Base(file)))
 			}
 			runner.Post(func() {
 				if err != nil {
@@ -217,9 +214,18 @@ func chooseFile(app *tango.App, surface *tango.Surface, runner *ui.Runner, view 
 }
 
 func openLocal(view *appui.App, path string) {
-	if !appui.VideoFile(path) {
-		view.Message("请选择视频文件")
+	kind := media.FileKind(path)
+	if kind == media.Unknown {
+		view.Message("请选择音频或视频文件")
 		return
+	}
+	if kind == media.Audio {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			view.Message(err.Error())
+			return
+		}
+		path = absolute
 	}
 	view.Navigate("local")
 	view.OpenLocal(path, filepath.Base(path))

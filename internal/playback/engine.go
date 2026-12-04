@@ -38,13 +38,16 @@ type Request struct {
 
 type Snapshot struct {
 	video.State
-	Err error
+	AudioOnly bool
+	Err       error
 }
 
 type backend interface {
 	Open(string, video.OpenOptions) error
 	State() video.State
 	VideoError() error
+	Tracks() ([]video.Track, error)
+	Screenshot(string) error
 	Close() error
 	Play() error
 	Pause() error
@@ -57,7 +60,7 @@ type backend interface {
 // Engine is used on the Tango UI thread. The application invalidates its
 // runner when the native player delivers events on that thread.
 type Engine struct {
-	create                         func(func(video.Event)) (backend, error)
+	create                         func(bool, func(video.Event)) (backend, error)
 	player                         backend
 	request                        Request
 	generation                     uint64
@@ -65,15 +68,19 @@ type Engine struct {
 	latest                         video.State
 	position, duration             time.Duration
 	err, eventError                error
-	seenVideo, skippedIntro, ended bool
+	seenMedia, skippedIntro, ended bool
+	audioOnly                      bool
+	audioExtension                 string
+	videoOutput                    bool
+	loadedAt, nextTrackCheck       time.Time
 	savedPosition, savedDuration   time.Duration
 	captions                       []caption
 	showCaptions                   bool
 }
 
 func New(app *tango.App, invalidate func()) *Engine {
-	return &Engine{create: func(event func(video.Event)) (backend, error) {
-		return video.New(app, video.Options{Video: true, OnEvent: func(e video.Event) {
+	return &Engine{create: func(withVideo bool, event func(video.Event)) (backend, error) {
+		return video.New(app, video.Options{Video: withVideo, OnEvent: func(e video.Event) {
 			event(e)
 			invalidate()
 		}})
@@ -87,17 +94,24 @@ func (e *Engine) Open(now time.Time, req Request) {
 	e.latest = video.State{}
 	e.position, e.duration, e.savedPosition, e.savedDuration = 0, 0, 0, 0
 	e.err, e.eventError = nil, nil
-	e.seenVideo, e.skippedIntro, e.ended = false, false, false
+	e.seenMedia, e.skippedIntro, e.ended = false, false, false
+	e.audioExtension = req.audioFileExtension()
+	e.audioOnly = e.audioExtension != ""
+	e.loadedAt, e.nextTrackCheck = time.Time{}, time.Time{}
 	e.captions, e.showCaptions = nil, false
 	if req.Address == "" {
 		e.Close()
 		e.err = fmt.Errorf("该集暂无可用播放地址")
 		return
 	}
+	withVideo := !e.audioOnly || e.audioExtension == ".ogg"
+	if e.player != nil && e.videoOutput != withVideo {
+		e.Close()
+	}
 	if e.player == nil {
 		e.generation++
 		gen := e.generation
-		p, err := e.create(func(event video.Event) {
+		p, err := e.create(withVideo, func(event video.Event) {
 			if gen == e.generation && event.Kind == video.Error {
 				e.eventError = event.Err
 			}
@@ -107,17 +121,19 @@ func (e *Engine) Open(now time.Time, req Request) {
 			e.err = fmt.Errorf("无法初始化 libmpv，请%s。%w", hint, err)
 			return
 		}
-		e.player = p
+		e.player, e.videoOutput = p, withVideo
 	}
 	headers := make(http.Header, len(req.Headers))
 	for name, value := range req.Headers {
 		headers.Set(name, value)
 	}
 	opts := video.OpenOptions{Headers: headers}
-	if !req.Live {
+	if !req.Live && (!e.audioOnly || req.Entry.Duration > AudioResumeThreshold.Seconds()) {
 		opts.Start = seconds(req.Position)
+	} else {
+		e.request.Position = 0
 	}
-	if req.Local && req.Subtitles {
+	if req.Local && req.Subtitles && !e.audioOnly {
 		opts.Subtitles = sameNameSubtitles(req.Address)
 		if req.CaptionBoxes {
 			for _, path := range opts.Subtitles {
@@ -154,7 +170,7 @@ func (e *Engine) Draw(c *ui.Context, req Request, bounds ...layout.Option) {
 
 func (e *Engine) Poll(now time.Time, skip store.Skip) Snapshot {
 	if e.err != nil {
-		return Snapshot{State: video.State{Phase: video.Failed}, Err: e.err}
+		return Snapshot{State: video.State{Phase: video.Failed}, AudioOnly: e.audioOnly, Err: e.err}
 	}
 	if e.player == nil {
 		return Snapshot{}
@@ -172,11 +188,15 @@ func (e *Engine) Poll(now time.Time, skip store.Skip) Snapshot {
 		e.fail(err)
 		return e.Poll(now, skip)
 	}
-	if !e.seenVideo && !now.Before(e.started.Add(OpenTimeout)) {
-		e.fail(fmt.Errorf("已等待 30 秒仍没有画面"))
+	if state.Phase == video.Ready {
+		e.detectAudio(now, state)
+		e.seenMedia = e.seenMedia || e.audioOnly || state.Width > 0 && state.Height > 0
+	}
+	if !e.seenMedia && state.Phase != video.Ended && !now.Before(e.started.Add(OpenTimeout)) {
+		e.fail(fmt.Errorf("已等待 30 秒仍无法播放媒体"))
 		return e.Poll(now, skip)
 	}
-	if state.Phase == video.Ready && !e.request.Live && !e.ended {
+	if state.Phase == video.Ready && !e.request.Live && !e.audioOnly && !e.ended {
 		intro, outro := time.Duration(skip.Intro)*time.Second, time.Duration(skip.Outro)*time.Second
 		if !e.skippedIntro && !state.Buffering && state.Duration > 0 && state.Position >= seconds(e.request.Position) {
 			e.skippedIntro = true
@@ -192,7 +212,7 @@ func (e *Engine) Poll(now time.Time, skip store.Skip) Snapshot {
 	if e.ended {
 		state.Phase, state.Paused, state.Buffering = video.Ended, true, false
 	}
-	return Snapshot{State: state}
+	return Snapshot{State: state, AudioOnly: e.audioOnly}
 }
 
 func (e *Engine) observe() video.State {
@@ -205,7 +225,6 @@ func (e *Engine) observe() video.State {
 	}
 	e.latest = state
 	if state.Phase == video.Ready {
-		e.seenVideo = e.seenVideo || state.Width > 0 && state.Height > 0
 		if state.Duration > 0 && (e.position > 0 || state.Position >= seconds(e.request.Position)) {
 			e.position, e.duration = state.Position, state.Duration
 		}
@@ -225,7 +244,8 @@ func (e *Engine) Checkpoint(now time.Time, force bool) *store.Entry {
 		return nil
 	}
 	e.observe()
-	if e.duration <= 0 || e.position == e.savedPosition && e.duration == e.savedDuration {
+	if e.duration <= 0 || e.audioOnly && e.duration <= AudioResumeThreshold ||
+		e.position == e.savedPosition && e.duration == e.savedDuration {
 		return nil
 	}
 	e.lastSave, e.savedPosition, e.savedDuration = now, e.position, e.duration

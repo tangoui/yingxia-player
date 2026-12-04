@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tangoui/yingxia-player/internal/media"
 	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
@@ -282,10 +283,13 @@ func detectLink(raw string) (string, *url.URL) {
 	case host == "drive.uc.cn":
 		return "UC 网盘分享", u
 	}
-	switch strings.ToLower(path.Ext(u.Path)) {
-	case ".m3u8":
+	if strings.EqualFold(path.Ext(u.Path), ".m3u8") {
 		return "HLS 视频流", u
-	case ".mp4", ".mkv", ".mov", ".flv", ".webm", ".avi", ".ts", ".m4v":
+	}
+	switch media.FileKind(u.Path) {
+	case media.Audio:
+		return "音频直链", u
+	case media.Video:
 		return "视频直链", u
 	default:
 		return "网页地址", u

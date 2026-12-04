@@ -43,6 +43,13 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 		req.Local, req.Live = p.movie.Category == "本地", p.movie.Category == "直播"
 		req.Subtitles = a.option("自动加载同名字幕", "true") == "true"
 		req.CaptionBoxes = a.option("样式", "描边") == "底框"
+		if req.Position > 0 {
+			req.Entry.Duration = a.playbackHistory(req.Entry.Key).Duration
+		}
+		if len(p.localAudio) > 0 {
+			req.Entry.Episode = 0
+			p.loadAudioTags(req.Address)
+		}
 		engine.Open(c.Now(), req)
 		p.deadline = c.Now().Add(playback.OpenTimeout)
 	}
@@ -53,16 +60,19 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 	state := engine.Poll(c.Now(), skip)
 	p.playbackState = state
 	p.failed = state.Phase == video.Failed
+	a.syncAudio(c, p)
 	switch state.Phase {
 	case video.Loading:
 		c.WakeAt(p.deadline)
 	case video.Ready:
 		if !p.ready {
 			p.ready = true
-			a.runPlaybackCommand(engine.SetSubtitles(a.option("字幕语言", "") != "关闭字幕"))
+			if !p.audioOnly() {
+				a.runPlaybackCommand(engine.SetSubtitles(a.option("字幕语言", "") != "关闭字幕"))
+			}
 		}
-		if state.Width == 0 && c.Now().Before(p.deadline) {
-			c.WakeAt(p.deadline)
+		if state.Width == 0 && !p.audioOnly() && c.Now().Before(p.deadline) {
+			c.WakeAt(minTime(p.deadline, c.Now().Add(time.Second)))
 		}
 		if !p.seekPressed {
 			p.position = state.Position.Seconds()
@@ -82,6 +92,13 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 	a.savePlayback(c.Now(), false)
 }
 
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
 func (a *App) savePlayback(now time.Time, force bool) {
 	if engine := a.engine(); engine != nil {
 		if entry := engine.Checkpoint(now, force); entry != nil {
@@ -97,6 +114,8 @@ func (a *App) resetPlayback(p *playerState) {
 	p.opened, p.ready, p.failed, p.ended, p.seekPressed = false, false, false, false, false
 	p.playing = true
 	p.playbackState = playback.Snapshot{}
+	p.audioInfo = playback.AudioInfo{}
+	p.audioTags, p.audioCover, p.coverRequested = nil, nil, false
 }
 
 func (a *App) reloadPlayback(p *playerState) {
@@ -190,6 +209,9 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 	state := p.playbackState
 	if !p.failed && (a.DetailBusy || state.Phase == video.Loading || state.Buffering) {
 		message := "正在打开视频…"
+		if p.audioOnly() {
+			message = "正在打开音频…"
+		}
 		if state.Buffering {
 			message = "正在缓冲…"
 			if state.BufferPercent > 0 {
@@ -199,6 +221,9 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 		ui.Div(c, fillBounds(), layout.Center()).Body(func() {
 			label(c, message, 14, white).Shadows(danmakuShadows(black)...)
 		})
+	}
+	if p.audioOnly() {
+		return
 	}
 	if caption := a.engine().Caption(state.Position); !p.failed && caption != "" {
 		size, _ := strconv.Atoi(a.option("字幕字号", "24"))

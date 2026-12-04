@@ -3,6 +3,7 @@ module github.com/tangoui/yingxia-player
 go 1.27
 
 require (
+	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/tangoui/tango v0.5.2-0.20261204110750-c418c9baf0f8
 	golang.org/x/image v0.47.0
 	golang.org/x/net v0.59.0
