@@ -62,6 +62,8 @@ async function captureCases(browser) {
     await page.mouse.move(0, 0);
     await page.goto(pathToFileURL(path.resolve(prototype)).href);
     await page.evaluate(({name, setup}) => {
+      const drawScene = scene;
+      scene = (canvas, getState) => drawScene(canvas, () => ({...getState(), playing: false}));
       (0, eval)(setup);
       stopHero();
       if (P) {
@@ -81,7 +83,7 @@ async function captureCases(browser) {
         document.querySelectorAll('.toast').forEach(el => el.classList.remove('show'));
       }
     }, {name, setup});
-    await page.addStyleTag({ content: '.dpanel {display:none} .hero .bar i.on::after {animation:none;transform:scaleX(0)}' });
+    await page.addStyleTag({ content: '.dpanel,.skiptip {display:none} .hero .bar i.on::after {animation:none;transform:scaleX(0)} .dmprev span {animation-play-state:paused}' });
     if (name === 'import') await page.waitForFunction(() => document.querySelector('#impgo').textContent === '完成');
     if (name === 'search') await page.locator('.sall').waitFor();
     if (name === 'mini') await page.mouse.move(1240, 800);
@@ -98,15 +100,12 @@ async function captureCases(browser) {
         });
       });
     }
-    if (name.startsWith('player') || name.startsWith('local-') || name === 'fail') {
-      await page.evaluate(() => document.querySelector('#skiptip')?.classList.remove('show'));
-    }
     const id = String(index + 1).padStart(2, '0') + '-' + name;
     const window = page.locator('#win');
     const box = await window.boundingBox();
     if (box.width !== 1360 || box.height !== 860) throw new Error('Unexpected prototype window size: ' + JSON.stringify(box));
     measurements[id] = await window.evaluate(win => {
-      const selectors = ['.side','.brand','.nav button','.top','.search','.page','.hero','.hero .info','.hero .list','.sech','.card .pic','.filters','.grid','.pside','.vid','.pbot','.dmbar','.ptabs','.pbody','.pfail','.player.mini','.sbox','.ritem','.live','.lgroups','.lchans','.lv','.epg','.fitem','.cfg','.drop','.fchips','.lgrid','.stnav','.stsec','.srow','.welcome','.wcards','.mdbox','.fld','.ntf'];
+      const selectors = ['.side','.brand','.nav button','.top','.search','.page','.hero','.hero .info','.hero .list','.sech','.card .pic','.filters','.grid','.pside','.vid','.pbot','.dmbar','.ptabs','.pbody','.pside .shead','.pside .minirel .pic','.pfail','.player.mini','.sbox','.ritem','.live','.lgroups','.lchans','.lv','.epg','.fitem','.cfg','.drop','.fchips','.lgrid','.stnav','.stsec','.stcard','.srow','.welcome','.wcards','.mdbox','.fld','.ntf'];
       const origin = win.getBoundingClientRect();
       return Object.fromEntries(selectors.flatMap(selector => {
         const rects = [...win.querySelectorAll(selector)].map(el => el.getBoundingClientRect()).filter(r => r.width && r.height).slice(0, 8);
@@ -151,7 +150,7 @@ async function main() {
   await Promise.all(['art', 'prototype'].map(dir => fs.mkdir(path.join(output, dir), {recursive:true})));
   const browser = await chromium.launch({headless:true, executablePath:edge});
   try {
-    if (!process.env.YINGXIA_VISUAL_CASE) await captureArt(browser);
+    if (!process.env.YINGXIA_VISUAL_CASE && !process.env.YINGXIA_VISUAL_REUSE_ART) await captureArt(browser);
     await captureCases(browser);
   } finally {
     await browser.close();

@@ -278,6 +278,11 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 		}
 	}
 	showControls := p.failed || !p.playing || p.menu != "" || c.Now().Before(p.lastMotion.Add(controlsIdle))
+	target := float32(0)
+	if showControls {
+		target = 1
+	}
+	controlsOpacity := c.Anim(scene.ID(), "controls", target, 300*time.Millisecond)
 	if deadline := p.lastMotion.Add(controlsIdle); c.Now().Before(deadline) {
 		c.WakeAt(deadline)
 	}
@@ -286,7 +291,7 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 			a.Video.Draw(c, p.request(), fillBounds())
 		} else if a.Preview {
 			previewScene(c, p.movie.Hue+p.episode*13, p.movie.Art == "moon")
-			a.previewSubtitle(c, p, showControls, false)
+			a.previewSubtitle(c, p, controlsOpacity, false)
 		} else {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() {
 				heading(c, p.movie.Title, 24, opacity(white, 116)).Ellipsis()
@@ -311,34 +316,13 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 		if a.Preview {
 			ui.Row(c, func() { windowLights(c) }, layout.Abs(16, 16, layout.Unset, layout.Unset), layout.Gap(8))
 		}
-		if showControls {
-			ui.Div(c, layout.Abs(0, 0, 0, layout.Unset), layout.H(86)).Paint(func(l *paint.List, r geom.Rect) {
-				l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
-					paint.Stop{Offset: 0, Color: opacity(black, 166)}, paint.Stop{Offset: 1, Color: opacity(black, 0)})
+		if controlsOpacity > 0 {
+			chrome := ui.Div(c, fillBounds(), layout.Dir(layout.Stack)).Opacity(controlsOpacity)
+			chrome.Body(func() {
+				ui.Disabled(c, !showControls, func() {
+					a.playerChrome(c, p)
+				})
 			})
-			ui.Row(c, func() {
-				back := ui.Div(c, layout.Size(32, 32), layout.Center()).Radius(16).Bg(opacity(white, 26))
-				hit := buttonBox(back, "返回")
-				if hit.Hovered {
-					back.Bg(opacity(white, 51))
-				}
-				back.Body(func() { ui.Icon(c, lucide.ArrowLeft).Size(18).Color(white) })
-				if hit.Clicked {
-					c.SetFocus(0)
-					a.ClosePlayer()
-					c.Invalidate()
-				}
-				heading(c, p.movie.Title, 16, white).Ellipsis()
-				label(c, p.episodeName(), 13, opacity(white, 153)).Ellipsis()
-				ui.Spacer(c)
-				ui.Div(c, layout.PadVH(3, 6), layout.Center()).Radius(5).Border(1, opacity(white, 77)).
-					Body(func() { heading(c, p.quality, 10.5, white).NoWrap() })
-				if p.route < len(p.movie.Routes) {
-					route := p.movie.Routes[p.route]
-					label(c, strings.Trim(route.Site+" · "+route.Name, " ·"), 12, opacity(white, 179)).Ellipsis()
-				}
-			}, layout.Abs(84, 14, 18, layout.Unset), layout.Middle(), layout.Gap(12))
-			a.controls(c, p, false)
 		}
 		if !p.playing && !p.failed {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() {
@@ -349,9 +333,48 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 	})
 }
 
+func (a *App) playerChrome(c *ui.Context, p *playerState) {
+	ui.Div(c, layout.Abs(0, 0, 0, layout.Unset), layout.H(86)).Paint(func(l *paint.List, r geom.Rect) {
+		l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
+			paint.Stop{Offset: 0, Color: opacity(black, 166)}, paint.Stop{Offset: 1, Color: opacity(black, 0)})
+	})
+	ui.Row(c, func() {
+		back := ui.Div(c, layout.Size(32, 32), layout.Center()).Radius(16).Bg(opacity(white, 26))
+		hit := buttonBox(back, "返回")
+		if hit.Hovered {
+			back.Bg(opacity(white, 51))
+		}
+		back.Body(func() { ui.Icon(c, lucide.ArrowLeft).Size(18).Color(white) })
+		if hit.Clicked {
+			c.SetFocus(0)
+			a.ClosePlayer()
+			c.Invalidate()
+		}
+		heading(c, p.movie.Title, 16, white).Ellipsis()
+		label(c, p.episodeName(), 13, opacity(white, 153)).Ellipsis()
+		ui.Spacer(c)
+		ui.Div(c, layout.PadVH(3, 6), layout.Center()).Radius(5).Border(1, opacity(white, 77)).
+			Body(func() { heading(c, p.quality, 10.5, white).NoWrap() })
+		if p.route < len(p.movie.Routes) {
+			route := p.movie.Routes[p.route]
+			label(c, strings.Trim(route.Site+" · "+route.Name, " ·"), 12, opacity(white, 179)).Ellipsis()
+		}
+	}, layout.Abs(84, 14, 18, layout.Unset), layout.Middle(), layout.Gap(12))
+	a.controls(c, p, false)
+}
+
 func (p *playerState) duration() float64 {
-	if p.movie.Category == "电影" {
+	switch p.movie.Category {
+	case "电影":
 		return 7680
+	case "本地":
+		if minutes, seconds, ok := strings.Cut(p.movie.Notes, ":"); ok {
+			m, mErr := strconv.Atoi(minutes)
+			s, sErr := strconv.Atoi(seconds)
+			if mErr == nil && sErr == nil && m*60+s > 0 {
+				return float64(m*60 + s)
+			}
+		}
 	}
 	return 2700
 }
@@ -375,22 +398,36 @@ func playbackTime(seconds float64) string {
 	return fmt.Sprintf("%d:%02d", total/60, total%60)
 }
 
-func (a *App) previewSubtitle(c *ui.Context, p *playerState, controls, mini bool) {
-	cc, english := "上元夜的灯，从来没灭过。", "The lanterns of the festival never went out."
+func (a *App) previewSubtitle(c *ui.Context, p *playerState, controls float32, mini bool) {
+	captions := [][2]string{
+		{"这案子，不止一条人命。", "This case involves more than one life."},
+		{"上元夜的灯，从来没灭过。", "The lanterns of the festival never went out."},
+		{"你画的人，三天前就死了。", "The man you painted died three days ago."},
+		{"我只信证据，不信鬼神。", "I trust evidence, not ghosts."},
+		{"城门落锁之前，必须找到他。", "We must find him before the gates close."},
+		{},
+		{"二十年前，也是这样一个雪夜。", "Twenty years ago, it was a snowy night like this."},
+	}
 	if p.movie.Category == "本地" {
-		cc, english = "在阳光照不到的地方，生命依然繁盛。", "Where sunlight never reaches, life still thrives."
+		captions = [][2]string{
+			{"在阳光照不到的地方，生命依然繁盛。", "Where sunlight never reaches, life still thrives."},
+			{"这片珊瑚礁，已经生长了五千年。", "This reef has been growing for five thousand years."},
+			{},
+			{"每一次潮汐，都是一次迁徙。", "Every tide is a migration."},
+		}
 	}
-	bottom, size := float32(42), float32(21)
-	if controls {
-		bottom = 92
+	lines := captions[int(p.position/4)%len(captions)]
+	if lines[0] == "" {
+		return
 	}
+	bottom, size := 42+50*controls, float32(21)
 	if mini {
 		bottom, size = 12, 13
 	}
 	ui.Column(c, func() {
-		label(c, cc, size, white).Align(ui.AlignCenter).Weight(text.Medium).Stroke(1.5, black)
+		label(c, lines[0], size, white).LineHeight(size*1.45).Align(ui.AlignCenter).Weight(text.Medium).Stroke(1.5, black)
 		if !mini {
-			label(c, english, 14, opacity(white, 191)).Align(ui.AlignCenter).Stroke(1, black)
+			label(c, lines[1], 14, opacity(white, 191)).LineHeight(19).Align(ui.AlignCenter).Stroke(1, black)
 		}
 	}, layout.Abs(0, layout.Unset, 0, bottom), layout.Gap(3))
 }
@@ -944,15 +981,16 @@ func (a *App) episodeButton(c *ui.Context, p *playerState, index int, caption st
 
 func (a *App) localEpisodes(c *ui.Context, p *playerState) {
 	ui.Row(c, func() {
-		ui.Icon(c, lucide.Folder).Size(18).Color(a.p.accent)
-		ui.Column(c, func() {
-			heading(c, p.movie.Title, 14, white).Ellipsis()
-			label(c, a.LocalFolder, 11, opacity(white, 115)).Ellipsis()
-		}, layout.Fill())
-	}, layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Bottom: 14}))
+		ui.Icon(c, lucide.Folder).Size(14).Color(opacity(white, 115))
+		folder := a.LocalFolder
+		if folder == "" && p.request().Address != "" {
+			folder = filepath.Dir(p.request().Address)
+		}
+		label(c, folder, 11.5, opacity(white, 115)).Code().Ellipsis()
+	}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Bottom: 10}))
 	for i, e := range p.episodes() {
 		ui.Key(c, i, func() {
-			row := ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.Pad(8), layout.Gap(10)).Radius(10)
+			row := ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.Pad(8), layout.Gap(10), layout.Margin(geom.Insets{Bottom: 2})).Radius(10)
 			hit := buttonBox(row, e.Name)
 			if i == p.episode {
 				row.Bg(opacity(a.p.accent, 36))
@@ -964,8 +1002,26 @@ func (a *App) localEpisodes(c *ui.Context, p *playerState) {
 				if a.Preview && i < len(a.Local) {
 					movie = a.Local[i]
 				}
-				a.art(c, movie, true, false, layout.Size(100, 56))
-				label(c, e.Name, 12.5, white).Ellipsis()
+				a.art(c, movie, true, false, layout.Size(100, 56.25))
+				ui.Column(c, func() {
+					color := white
+					if i == p.episode {
+						color = a.p.accent
+					}
+					label(c, e.Name, 12.5, color).Weight(text.Semibold).Ellipsis()
+					if a.Preview {
+						details := movie.Notes + " · 4K"
+						if i < 4 {
+							details += " HDR"
+						}
+						if movie.Progress == 1 {
+							details += " · 已看完"
+						} else if movie.Progress > 0 {
+							details += fmt.Sprintf(" · 看到 %.0f%%", movie.Progress*100)
+						}
+						label(c, details, 11, opacity(white, 115)).Ellipsis()
+					}
+				}, layout.Fill(), layout.Gap(4))
 			})
 			if hit.Clicked {
 				a.selectEpisode(i)
@@ -1113,16 +1169,9 @@ func (a *App) movieInfo(c *ui.Context, p *playerState) {
 		fields = [][2]string{{"主演", p.movie.Cast}, {"导演", "林望舒"}, {"来源", "豆瓣 · 片库合并"}}
 	}
 	a.playerDetails(c, 48, fields)
-	if p.tab == "info" && a.Preview {
-		heading(c, "相关推荐", 15, white).Layout(layout.Margin(geom.Insets{Bottom: 10}))
+	if p.tab == "info" {
 		movies := slices.DeleteFunc(a.inCategory(p.movie.Category), func(m Movie) bool { return m.Key == p.movie.Key })
-		for row := 0; row < min(6, len(movies)); row += 3 {
-			ui.Row(c, func() {
-				for _, related := range movies[row:min(row+3, len(movies))] {
-					a.card(c, related, false, 95.5)
-				}
-			}, layout.Gap(10), layout.Margin(geom.Insets{Bottom: 10}))
-		}
+		a.relatedMovies(c, movies[:min(6, len(movies))])
 	}
 	skip := a.State.Skip[p.movie.Key]
 	a.row(c, "片头 / 片尾", fmt.Sprintf("%d 秒 / %d 秒", skip.Intro, skip.Outro), func() {
@@ -1151,6 +1200,26 @@ func (a *App) movieInfo(c *ui.Context, p *playerState) {
 	}
 }
 
+func (a *App) relatedMovies(c *ui.Context, movies []Movie) {
+	if len(movies) == 0 {
+		return
+	}
+	heading(c, "相关推荐", 15, white).Layout(layout.Margin(geom.Insets{Top: 20, Bottom: 10}))
+	const columns = 3
+	widths := [columns]float32{95.5, 95.5, 95.5}
+	style := c.TextStyle(11.5, text.Regular)
+	for index, movie := range movies {
+		widths[index%columns] = max(widths[index%columns], text.Width(movie.Description, style))
+	}
+	for row := 0; row < len(movies); row += columns {
+		ui.Row(c, func() {
+			for column, related := range movies[row:min(row+columns, len(movies))] {
+				a.card(c, related, false, widths[column])
+			}
+		}, layout.Gap(10), layout.Margin(geom.Insets{Bottom: 10}))
+	}
+}
+
 func (a *App) playerDetails(c *ui.Context, firstWidth float32, fields [][2]string) {
 	ui.Column(c, func() {
 		for _, field := range fields {
@@ -1175,7 +1244,17 @@ func (a *App) localFileInfo(c *ui.Context, p *playerState) {
 			{"音频", "E-AC3 5.1 · 国语\nAAC 2.0 · 英语"}, {"字幕", "内嵌：简体中文、英文\n外挂：同名 .ass（已自动加载）"},
 		}
 	}
-	a.playerDetails(c, 62, fields)
+	a.playerDetails(c, 56, fields)
+	if a.Preview {
+		ui.Row(c, func() {
+			if a.playerPill(c, lucide.Folder, "在访达中显示", false) {
+				a.Message("已在访达中显示")
+			}
+			if a.playerPill(c, lucide.Captions, "在线匹配字幕", false) {
+				a.Message("正在在线匹配字幕…")
+			}
+		}, layout.Gap(8))
+	}
 }
 
 func (a *App) mini(c *ui.Context, p *playerState) {
@@ -1193,7 +1272,7 @@ func (a *App) mini(c *ui.Context, p *playerState) {
 			a.Video.Draw(c, p.request(), fillBounds())
 		} else if a.Preview {
 			previewScene(c, p.movie.Hue+p.episode*13, p.movie.Art == "moon")
-			a.previewSubtitle(c, p, false, true)
+			a.previewSubtitle(c, p, 0, true)
 		} else {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() { heading(c, p.movie.Title, 18, opacity(white, 160)) })
 		}

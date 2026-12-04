@@ -49,13 +49,13 @@ def compare(report, baseline):
         pair = Image.new("RGB", (width * 2, height))
         pair.paste(reference, (0, 0))
         pair.paste(actual, (width, 0))
-        pair.save(report / "pair" / ref.name)
+        pair.save(report / "pair" / ref.name, compress_level=3)
         heat = Image.merge("RGB", (
             delta.point(lambda value: min(255, value * 5)),
             delta.point(lambda value: max(0, min(255, (value - 36) * 2))),
             delta.point(lambda value: max(0, min(255, (value - 128) * 2))),
         ))
-        heat.save(report / "heat" / ref.name)
+        heat.save(report / "heat" / ref.name, compress_level=3)
         safe = html.escape(name)
         before = old.get(name)
         before_label = f'{before["changed_pct"]:.2f}%' if before else "—"

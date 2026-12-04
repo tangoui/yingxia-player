@@ -65,7 +65,7 @@ func (a *App) settings(c *ui.Context) {
 						}
 					}, layout.Fill(), layout.MaxW(780), layout.MinW(0))
 				}, layout.Gap(28), layout.Padding(geom.Insets{Top: 14}))
-			}, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 10}))
+			}, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40}))
 		}, fillBounds()).Always()
 		_, offset := scroll.Offset()
 		_, painted := scroll.PaintedOffset()

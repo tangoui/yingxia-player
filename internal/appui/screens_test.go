@@ -127,8 +127,9 @@ func TestHeadlessPages(t *testing.T) {
 				m.Title, m.Hue = "深海之下", 200
 				a.OpenMovie(m)
 				a.Player.episode = 1
-				a.Player.position = 1040
+				a.Player.position = .35 * a.Player.duration()
 				a.Player.quality = "4K"
+				a.Player.danmaku = true
 				if name == "local-info" {
 					a.Player.tab = "info"
 				}

@@ -18,10 +18,17 @@ if [[ -z "$baseline" ]]; then
   python3 tools/visual/report.py art "$report"
 else
   test "$baseline" != "$report"
-  rm -f "$report/prototype"
+  if [[ -L "$report/prototype" ]]; then
+    rm "$report/prototype"
+  fi
+  if [[ -e "$report/prototype" ]]; then
+    echo "Refusing to replace existing $report/prototype" >&2
+    exit 2
+  fi
   ln -s "$baseline/prototype" "$report/prototype"
 fi
 art_root="${baseline:-$report}/art"
 mkdir -p "$report/tango"
-YINGXIA_SCREENSHOTS="$report/tango" YINGXIA_VISUAL_ART="$art_root"   go test ./internal/appui -count=1 -run '^TestHeadlessPages$'
+YINGXIA_SCREENSHOTS="$report/tango" YINGXIA_VISUAL_ART="$art_root" \
+  go test ./internal/appui -count=1 -run '^TestHeadlessPages$'
 python3 tools/visual/report.py compare "$report" "$baseline"

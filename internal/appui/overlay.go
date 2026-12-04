@@ -681,7 +681,7 @@ func (a *App) results(c *ui.Context) {
 				c.Invalidate()
 			}
 		}
-	}, layout.Gap(6), layout.Padding(geom.Insets{Top: 8, Bottom: 12}))
+	}, layout.Gap(6), layout.Padding(geom.Insets{Top: 16, Bottom: 12}))
 	ui.Column(c, func() {
 		for _, m := range a.Results {
 			if a.resultCategory == "全部" || m.Category == a.resultCategory {
@@ -725,7 +725,7 @@ func (a *App) notificationPanel(c *ui.Context) {
 					{"应用更新", "影匣 0.1.1 已下载，重启后完成更新", "2 天前", 0},
 				} {
 					matches := a.matches(item.movie)
-					row := ui.Div(c, layout.Dir(layout.Row), layout.Gap(12), layout.PadVH(10, 16))
+					row := ui.Div(c, layout.Dir(layout.Row), layout.Gap(12), layout.PadVH(10, 16), layout.MinH(78))
 					hit := buttonBox(row, item.movie)
 					if hit.Hovered {
 						row.Bg(a.p.hover)
