@@ -136,6 +136,16 @@ func TestHeadlessPages(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			a := fixtureApp(t)
 			a.previewArt = visualArtwork(t)
+			if root := os.Getenv("YINGXIA_VISUAL_ART"); root != "" {
+				scene := map[string]string{
+					"local-player": "local", "local-info": "local", "mini": "mini", "live": "live",
+					"player": "stream", "player-info": "stream", "player-sources": "stream",
+					"player-danmaku": "stream", "fail": "stream",
+				}[name]
+				if scene != "" {
+					a.previewFrame = readVisualImage(t, filepath.Join(root, "scene-"+scene+".png"))
+				}
+			}
 			switch name {
 			case "settings", "settings-dm", "settings-keys", "settings-about", "settings-play", "settings-subtitle", "settings-network", "settings-storage":
 				a.Page = "settings"
@@ -319,19 +329,25 @@ func visualArtwork(t *testing.T) func(Movie, posterVariant) image.Image {
 		}
 		img, ok := cache[name]
 		if !ok {
-			f, err := os.Open(filepath.Join(root, name+".png"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			img, err = png.Decode(f)
-			if err != nil {
-				t.Fatal(err)
-			}
+			img = readVisualImage(t, filepath.Join(root, name+".png"))
 			cache[name] = img
 		}
 		return img
 	}
+}
+
+func readVisualImage(t *testing.T, path string) image.Image {
+	t.Helper()
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	img, err := png.Decode(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
 }
 
 func TestHeadlessNavigationSearchAndEscape(t *testing.T) {
@@ -363,5 +379,32 @@ func TestHeadlessNavigationSearchAndEscape(t *testing.T) {
 	d.Frame()
 	if a.Player != nil {
 		t.Fatal("Escape did not return from the player")
+	}
+}
+
+func TestHeadlessPlayerSharesCurrentEpisode(t *testing.T) {
+	a := fixtureApp(t)
+	const address = "https://example.com/media/episode-2.m3u8"
+	a.OpenMovie(Movie{
+		Key: "fixture:share", Title: "分享示例", Category: "剧集",
+		Routes: []Route{{Name: "线路一", Episodes: []Episode{
+			{Name: "1", Address: "https://example.com/media/episode-1.m3u8"},
+			{Name: "2", Address: address},
+		}}},
+	})
+	a.Player.episode = 1
+	var copied string
+	a.Actions.Copy = func(value string) error {
+		copied = value
+		return nil
+	}
+	d := ui.NewDriver(a.Draw, ui.DriverOptions{Width: 1360, Height: 860})
+	d.EnableAccessibility()
+	if err := d.A11yPerform(a11y.RoleButton, "分享", a11y.Press, ""); err != nil {
+		t.Fatal(err)
+	}
+	d.Frame()
+	if copied != address {
+		t.Fatalf("copied %q, want %q", copied, address)
 	}
 }

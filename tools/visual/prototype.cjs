@@ -93,6 +93,14 @@ async function captureCases(browser) {
         clearInterval(P.dmT);
         if (!P.s.local) P.t = 1044;
         updP();
+        // Hold the initial control state even when taking a screenshot takes
+        // longer than the player's pointer-inactivity timeout.
+        const video = document.querySelector('#vid');
+        const showControls = () => {
+          if (!video.classList.contains('ui')) video.classList.add('ui');
+        };
+        showControls();
+        new MutationObserver(showControls).observe(video, {attributes:true, attributeFilter:['class']});
         document.querySelector('#flash').classList.remove('show');
       }
       document.querySelectorAll('.dpanel, #win *').forEach(el => {
@@ -159,6 +167,12 @@ async function captureCases(browser) {
         return rects.length ? [[selector, rects.map(r => [r.x - origin.x, r.y - origin.y, r.width, r.height])]] : [];
       }));
     });
+    const sceneName = {'local-player': 'local', mini: 'mini', live: 'live', player: 'stream'}[name];
+    if (sceneName) {
+      const canvas = page.locator(name === 'live' ? '#lcv' : '#cv');
+      const png = await canvas.evaluate(node => node.toDataURL('image/png').split(',')[1]);
+      await fs.writeFile(path.join(output, 'art', 'scene-' + sceneName + '.png'), Buffer.from(png, 'base64'));
+    }
     await window.screenshot({ path: path.join(output, 'prototype', id + '.png') });
   }
   if (errors.length) throw new AggregateError(errors, 'Prototype script errors');

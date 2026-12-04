@@ -22,9 +22,7 @@ def unpack_art(report):
                 sheet.crop(box).save(art / f"{name}.png")
 
 
-def check_bounds(report, references):
-    expected = json.loads((report / "prototype" / "bounds.json").read_text())
-    actual = json.loads((report / "tango" / "bounds.json").read_text())
+def check_bounds(expected, actual, references, destination):
     failures, states = [], {}
     for name in references:
         errors, count, worst = [], 0, 0
@@ -43,12 +41,12 @@ def check_bounds(report, references):
                     errors.append({"control": control, "expected": reference, "actual": got, "delta": round(delta, 3)})
         states[name] = {"measured": count, "failed": len(errors), "max_delta": round(worst, 3), "failures": errors}
         failures.extend((name, error) for error in errors)
-    (report / "positions.json").write_text(json.dumps(states, indent=2) + "\n")
+    destination.write_text(json.dumps(states, indent=2) + "\n")
     for page, error in failures:
         detail = "missing" if error["actual"] is None else f'{error["delta"]:.2f}px'
-        print(f'{page} {error["control"]}: {detail}; expected {error["expected"]}, got {error["actual"]}', file=sys.stderr)
+        print(f'{destination.stem} {page} {error["control"]}: {detail}; '
+              f'expected {error["expected"]}, got {error["actual"]}', file=sys.stderr)
     return states, len(failures)
-
 
 
 def compare(report, baseline):
@@ -57,7 +55,9 @@ def compare(report, baseline):
         raise ValueError("No prototype screenshots")
     old = json.loads((baseline / "scores.json").read_text()) if baseline else {}
     names = [ref.stem for ref in references]
-    positions, bound_failures = check_bounds(report, names)
+    actual_bounds = json.loads((report / "tango" / "bounds.json").read_text())
+    expected_bounds = json.loads((report / "prototype" / "bounds.json").read_text())
+    positions, bound_failures = check_bounds(expected_bounds, actual_bounds, names, report / "positions.json")
     expected_count = 38
     original = [name for name in names if not name.endswith("-interaction")]
     extra = [name for name in names if name.endswith("-interaction")]
@@ -65,6 +65,15 @@ def compare(report, baseline):
         raise ValueError(f"Expected {expected_count} original states and {expected_count} interaction states")
     if baseline and set(old) != set(original):
         raise ValueError("First-round states differ from the original state list")
+    first_round_positions = ""
+    if baseline:
+        baseline_bounds = json.loads((baseline / "prototype" / "bounds.json").read_text())
+        first_round, first_round_failures = check_bounds(
+            baseline_bounds, actual_bounds, original, report / "positions-first-round.json")
+        first_round_positions = '<p><a href="positions-first-round.json">第一轮原型坐标复核</a></p>'
+        count = sum(state["measured"] for state in first_round.values())
+        print(f"First-round bounds {count} checks, {first_round_failures} failures")
+        bound_failures += first_round_failures
     score_failures = []
     duplicate_interactions = []
     for folder in ["pair", "heat"]:
@@ -136,6 +145,7 @@ def compare(report, baseline):
         '任一 RGB 通道相差超过 8 的像素计入差异比例。热力图亮度随最大通道差异增加。</p>'
         f'<p>原 38 个状态的平均差异 {average_label}。位置超差或缺失 {bound_failures} 处。</p>'
         '<p><a href="positions.json">位置检查明细</a> · <a href="scores.json">像素分数</a> · <a href="report.md">验收报告</a></p>'
+        + first_round_positions +
         '<table><thead><tr><th>页面</th><th>第一轮</th><th>第二轮</th><th>位置未通过／总数</th></tr></thead>'
         '<tbody>' + ''.join(rows) + '</tbody></table>' + ''.join(sections) + '</html>',
         encoding="utf-8",

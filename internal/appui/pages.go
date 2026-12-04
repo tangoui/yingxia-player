@@ -624,7 +624,7 @@ func (a *App) live(c *ui.Context) {
 			a.measuredBox(c, ".lv", layout.H(max(180, (c.Size().W-sideWidth-2*pageInset-444)*9/16)), layout.Dir(layout.Stack)).Bg(stage).Body(func() {
 				if len(a.Latest) > 0 {
 					m := a.Latest[(a.liveChannel*5)%len(a.Latest)]
-					previewScene(c, m.Hue, m.Art == "moon")
+					a.previewScene(c, m.Hue, m.Art == "moon")
 				}
 				ui.Div(c, layout.Abs(14, 14, layout.Unset, layout.Unset), layout.Dir(layout.Row), layout.Middle(), layout.Gap(6), layout.PadVH(3, 8)).
 					Radius(5).Bg(hex(0xff3b30)).Body(func() {

@@ -289,7 +289,7 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 		if a.Video != nil && p.request().Address != "" {
 			a.Video.Draw(c, p.request(), fillBounds())
 		} else if a.Preview {
-			previewScene(c, p.movie.Hue+p.episode*13, p.movie.Art == "moon")
+			a.previewScene(c, p.movie.Hue+p.episode*13, p.movie.Art == "moon")
 			a.previewSubtitle(c, p, controlsOpacity, false)
 		} else {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() {
@@ -1384,7 +1384,7 @@ func (a *App) mini(c *ui.Context, p *playerState) {
 		if a.Video != nil && p.request().Address != "" {
 			a.Video.Draw(c, p.request(), fillBounds())
 		} else if a.Preview {
-			previewScene(c, p.movie.Hue+p.episode*13, p.movie.Art == "moon")
+			a.previewScene(c, p.movie.Hue+p.episode*13, p.movie.Art == "moon")
 			a.previewSubtitle(c, p, 0, true)
 		} else {
 			ui.Div(c, fillBounds(), layout.Center()).Body(func() { heading(c, p.movie.Title, 18, opacity(white, 160)) })

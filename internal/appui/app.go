@@ -107,6 +107,7 @@ type App struct {
 	Player                                                      *playerState
 
 	previewArt                      func(Movie, posterVariant) image.Image
+	previewFrame                    image.Image
 	hiddenContinue                  map[string]bool
 	visualBounds                    func(string, ui.ID)
 	settingsJump, keyword           string
