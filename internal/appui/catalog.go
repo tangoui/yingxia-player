@@ -62,6 +62,15 @@ func movieMeta(m Movie) string {
 	return strings.Join(parts, " · ")
 }
 
+func movieTags(m Movie) string {
+	return strings.ReplaceAll(m.Tags, " · ", " / ")
+}
+
+func movieMetaWithGenres(m Movie) string {
+	m.Tags = movieTags(m)
+	return movieMeta(m)
+}
+
 func episodeStatus(m Movie) string {
 	if m.Category == "电影" {
 		return m.Notes
@@ -336,7 +345,11 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 						thumb.Body(func() { a.art(c, item, true, false, fillBounds()) })
 						ui.Column(c, func() {
 							label(c, item.Title, 13, foreground).LineHeight(18).Weight(text.Semibold).Ellipsis()
-							label(c, episodeStatus(item), 11, opacity(foreground, uint8(float32(foreground.A)*.7))).LineHeight(15).Ellipsis()
+							details := episodeStatus(item)
+							if item.Category == "电影" {
+								details = strings.Trim(item.Year+" · "+movieTags(item), " ·")
+							}
+							label(c, details, 11, opacity(foreground, uint8(float32(foreground.A)*.7))).LineHeight(15).Ellipsis()
 						}, layout.Fill())
 					})
 					if row.Clicked() {

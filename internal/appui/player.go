@@ -854,7 +854,7 @@ func (a *App) playerHeading(c *ui.Context, p *playerState) {
 		ui.Column(c, func() {
 			heading(c, p.movie.Title, 16, white).Ellipsis()
 			ui.RichText(c, ui.Span{Text: fmt.Sprintf("%.1f", p.movie.Score), Color: hex(0xffc857), Bold: true},
-				ui.Span{Text: " · " + movieMeta(p.movie), Color: opacity(white, 140)}).Size(12).
+				ui.Span{Text: " · " + movieMetaWithGenres(p.movie), Color: opacity(white, 140)}).Size(12).
 				Layout(layout.H(19.2), layout.Margin(geom.Insets{Top: 5}))
 			status := episodeStatus(p.movie)
 			if _, total, ok := strings.Cut(p.movie.Notes, " / "); ok && strings.HasPrefix(status, "更新至第 ") {

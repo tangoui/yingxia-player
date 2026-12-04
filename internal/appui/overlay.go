@@ -622,14 +622,17 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 						label(c, fmt.Sprintf("%.1f", m.Score), 16, hex(0xffb020)).Weight(text.Weight(800)).Italic()
 					}
 				}, layout.Gap(10), layout.Middle())
-				meta := strings.Trim(m.Category+" · "+movieMeta(m), " ·")
+				meta := strings.Trim(m.Category+" · "+movieMetaWithGenres(m), " ·")
 				if !compact {
-					meta = strings.Trim(meta+" · "+m.Notes, " ·")
+					meta = strings.Trim(meta+" · "+episodeStatus(m), " ·")
 				}
 				ui.Row(c, func() {
-					label(c, meta, 12.5, a.p.subtle).Ellipsis()
 					if compact && m.Score > 0 {
-						label(c, fmt.Sprintf("%.1f", m.Score), 12, hex(0xffc857)).Weight(text.Bold).NoWrap()
+						ui.RichText(c, ui.Span{Text: meta + " · ", Color: a.p.subtle},
+							ui.Span{Text: strconv.FormatFloat(m.Score, 'f', -1, 64), Color: hex(0xffc857), Bold: true}).
+							Size(12)
+					} else {
+						label(c, meta, 12.5, a.p.subtle).Ellipsis()
 					}
 				}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Top: map[bool]float32{true: 5, false: 7}[compact]}))
 				if !compact && m.Description != "" {
