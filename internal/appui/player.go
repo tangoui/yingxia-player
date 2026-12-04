@@ -426,16 +426,18 @@ func (a *App) previewSubtitle(c *ui.Context, p *playerState, controls float32, m
 	if lines[0] == "" {
 		return
 	}
-	bottom, size := 42+50*controls, float32(21)
+	// The bilingual prototype leaves one line of space below its English caption.
+	bottom, size := 64+50*controls, float32(21)
 	if mini {
-		bottom, size = 12, 13
+		bottom, size = 11, 13
 	}
 	ui.Column(c, func() {
 		label(c, lines[0], size, white).LineHeight(size*1.45).Align(ui.AlignCenter).Weight(text.Medium).
 			LetterSpacing(1).Shadows(ui.TextShadow{Blur: 3, Color: black}, ui.TextShadow{Blur: 3, Color: black},
 			ui.TextShadow{Y: 2, Blur: 6, Color: opacity(black, 204)})
 		if !mini {
-			label(c, lines[1], 14, opacity(white, 191)).LineHeight(19).Align(ui.AlignCenter).Shadows(ui.TextShadow{Blur: 3, Color: black})
+			label(c, lines[1], 14, opacity(white, 191)).LineHeight(19).Weight(text.Medium).
+				LetterSpacing(1).Align(ui.AlignCenter).Shadows(ui.TextShadow{Blur: 3, Color: black})
 		}
 	}, layout.Abs(0, layout.Unset, 0, bottom), layout.Gap(3))
 }

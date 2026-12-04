@@ -164,26 +164,28 @@ func (a *App) collection(c *ui.Context) {
 				a.art(c, m, true, true, layout.Size(150, 84.375))
 				ui.Column(c, func() {
 					ui.Row(c, func() {
-						label(c, e.Title, 15, a.p.text).Weight(text.Semibold).Ellipsis()
+						label(c, e.Title, 15, a.p.text).LineHeight(21).Weight(text.Semibold).Ellipsis()
 						if unread > 0 {
 							ui.Div(c, layout.PadVH(2, 6)).Bg(hex(0xff4d4f)).Radius(5).Body(func() {
-								heading(c, fmt.Sprintf("+%d 新集", unread), 10.5, white).NoWrap()
+								heading(c, fmt.Sprintf("+%d 新集", unread), 10.5, white).LineHeight(15).NoWrap()
 							})
 						}
 					}, layout.Gap(8), layout.Middle())
-					label(c, detail, 12, a.p.subtle).Ellipsis()
+					label(c, detail, 12, a.p.subtle).LineHeight(17).Ellipsis()
 					ui.Div(c, layout.Size(260, 4), layout.Dir(layout.Stack), layout.Margin(geom.Insets{Top: 4})).Radius(2).Bg(a.p.field).Body(func() {
 						ui.Div(c, layout.Abs(0, 0, layout.Unset, 0), layout.W(m.Progress*260)).Radius(2).Bg(a.p.accent)
 					})
-				}, layout.Fill(), layout.Gap(6))
-				if a.action(c, cta, iconPlay, unread > 0) {
-					a.openEntry(m, e)
-					c.Invalidate()
-				}
-				if !history && a.iconButton(c, iconClose, "取消追剧", 34, a.p.muted) {
-					a.toggleFollow(m)
-					c.Invalidate()
-				}
+				}, layout.Grow(1), layout.MinW(0), layout.Gap(6))
+				ui.Row(c, func() {
+					if a.action(c, cta, iconPlay, unread > 0) {
+						a.openEntry(m, e)
+						c.Invalidate()
+					}
+					if !history && a.iconButton(c, iconClose, "取消追剧", 34, a.p.muted) {
+						a.toggleFollow(m)
+						c.Invalidate()
+					}
+				}, layout.Gap(8), layout.Middle(), layout.Shrink(0))
 			})
 			if hit.Clicked {
 				a.openEntry(m, e)
@@ -329,7 +331,10 @@ func (a *App) local(c *ui.Context) {
 	})
 	drop := a.measuredBox(c, ".drop", layout.Dir(layout.Row), layout.Middle(), layout.Gap(22), layout.PadVH(26, 28), layout.MinH(122), layout.Margin(geom.Insets{Top: 14})).Radius(16).DashedBorder(1.5, a.p.border)
 	drop.Paint(func(l *paint.List, r geom.Rect) {
-		l.LinearStops(r, geom.Rad(16), geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Bottom()),
+		x, y := float32(.8660254), float32(.5)
+		extent := (x*r.W + y*r.H) / 2
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		l.LinearStops(r, geom.Rad(16), geom.Pt(cx-x*extent, cy-y*extent), geom.Pt(cx+x*extent, cy+y*extent),
 			paint.Stop{Offset: 0, Color: opacity(a.p.accent, 18)}, paint.Stop{Offset: .6, Color: opacity(a.p.accent, 0)})
 	})
 	drop.Body(func() {
@@ -570,8 +575,10 @@ func (a *App) live(c *ui.Context) {
 			ui.Spacer(c)
 			label(c, "直播源来自你导入的 M3U 列表", 11, a.p.subtle).LineHeight(17.6).Layout(layout.Margin(geom.Insets{Left: 6, Right: 6, Top: 10, Bottom: 10}))
 		})
-		a.measuredBox(c, ".lchans", layout.W(260), layout.Pad(9), layout.Shrink(0), layout.Gap(10)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
-			ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(iconSearch).A11yLabel("搜索频道").Layout(layout.H(32)).Changed()
+		a.measuredBox(c, ".lchans", layout.W(260), layout.Padding(geom.Insets{Top: 11, Left: 9, Right: 9, Bottom: 9}),
+			layout.Shrink(0), layout.Gap(10)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
+			ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(iconSearch).A11yLabel("搜索频道").NoBorder().
+				Layout(layout.H(32), layout.Margin(geom.Insets{Left: 2, Right: 2})).Changed()
 			ui.Scroll(c, func() {
 				for i, item := range demoChannels {
 					if a.liveGroup == 0 && !a.liveStars[i] || !strings.Contains(item.title, a.liveQuery) {
@@ -589,15 +596,18 @@ func (a *App) live(c *ui.Context) {
 							gradient(l, r, 10, item.color, opacity(item.color, 170))
 						}).Body(func() { label(c, item.group, 12, white).Weight(text.Weight(800)) })
 						ui.Column(c, func() {
-							heading(c, item.title, 13, a.p.text)
-							label(c, "正在播："+item.programme, 11, a.p.subtle).Ellipsis().Layout(layout.Margin(geom.Insets{Top: 3}))
-						}, layout.Fill())
+							heading(c, item.title, 13, a.p.text).LineHeight(18)
+							label(c, "正在播："+item.programme, 11, a.p.subtle).LineHeight(15).
+								Ellipsis().Layout(layout.MaxW(150), layout.Margin(geom.Insets{Top: 3}))
+						}, layout.Grow(1), layout.MinW(0))
+						star := ui.Div(c, layout.Size(18, 18), layout.Center(), layout.Shrink(0))
 						if hit.Hovered || a.liveStars[i] {
 							color := a.p.muted
 							if a.liveStars[i] {
 								color = hex(0xffc14d)
 							}
-							if a.iconButton(c, iconStar, "收藏 "+item.title, 20, color) {
+							star.Body(func() { ui.Icon(c, iconStar).Size(18).Color(color) })
+							if buttonBox(star, "收藏 "+item.title).Clicked {
 								a.liveStars[i] = !a.liveStars[i]
 								c.Invalidate()
 							}
@@ -616,10 +626,13 @@ func (a *App) live(c *ui.Context) {
 					m := a.Latest[(a.liveChannel*5)%len(a.Latest)]
 					previewScene(c, m.Hue, m.Art == "moon")
 				}
-				ui.Div(c, layout.Abs(14, 14, layout.Unset, layout.Unset), layout.PadVH(3, 8)).Radius(5).Bg(hex(0xff3b30)).Body(func() {
-					heading(c, "●  LIVE", 11, white)
+				ui.Div(c, layout.Abs(14, 14, layout.Unset, layout.Unset), layout.Dir(layout.Row), layout.Middle(), layout.Gap(6), layout.PadVH(3, 8)).
+					Radius(5).Bg(hex(0xff3b30)).Body(func() {
+					ui.Div(c, layout.Size(6, 6)).Radius(3).Bg(opacity(white, 153))
+					heading(c, "LIVE", 11, white).LineHeight(15)
 				})
-				heading(c, current.title+" · "+current.programme, 15, white).Layout(layout.Abs(14, layout.Unset, 14, 12))
+				heading(c, current.title+" · "+current.programme, 15, white).
+					Shadows(ui.TextShadow{Y: 2, Blur: 8, Color: black}).Layout(layout.Abs(14, layout.Unset, 14, 12))
 			})
 			a.observeBounds(".epg", ui.Column(c, func() {
 				ui.Row(c, func() {
@@ -656,7 +669,7 @@ func (a *App) live(c *ui.Context) {
 									l.Fill(geom.R(r.X, r.Y, r.W*.46, r.H), geom.Radii{}, a.p.accent)
 								})
 							}
-						}, layout.Gap(6), layout.Fill())
+						}, layout.Gap(6), layout.Grow(1), layout.MinW(0))
 						if i == 3 {
 							ui.Div(c, layout.PadVH(2, 6)).Radius(4).Bg(a.p.accent).Body(func() { heading(c, "直播中", 10, a.p.ink).NoWrap() })
 						} else {

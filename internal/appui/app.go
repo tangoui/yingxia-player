@@ -470,7 +470,7 @@ func (a *App) iconButton(c *ui.Context, ic *icon.Icon, name string, size float32
 
 func (a *App) navRow(c *ui.Context, item navItem) {
 	if item.page == "" {
-		ui.Div(c, layout.Padding(geom.Insets{Top: 14, Left: 10, Bottom: 6})).Body(func() { label(c, item.title, 11, a.p.subtle) })
+		ui.Div(c, layout.Padding(geom.Insets{Top: 14, Left: 10, Bottom: 6})).Body(func() { label(c, item.title, 11, a.p.subtle).LetterSpacing(1) })
 		return
 	}
 	ui.Key(c, item.page, func() {
@@ -553,7 +553,7 @@ func (a *App) top(c *ui.Context) {
 			}
 		}, layout.Gap(4))
 		ui.Spacer(c)
-		bar := a.measuredBox(c, ".search", layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 14, 6), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
+		bar := a.measuredBox(c, ".search", layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 15, 7), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
 		hit := buttonBox(bar, "搜索影片、演员、类型")
 		if hit.Hovered || hit.FocusVisible {
 			bar.Border(1, a.p.border)
@@ -568,7 +568,8 @@ func (a *App) top(c *ui.Context) {
 			}
 			ui.RichText(c, ui.Span{Text: "搜索 ", Color: a.p.subtle}, ui.Span{Text: hint, Color: a.p.muted}).Size(13)
 			ui.Spacer(c)
-			a.keyCap(c, ui.ShortcutLabel("CmdOrCtrl+K"))
+			key := strings.Replace(ui.ShortcutLabel("CmdOrCtrl+K"), "⌘K", "⌘ K", 1)
+			a.keyCap(c, key)
 		})
 		if hit.Clicked {
 			a.OpenSearch()
@@ -602,7 +603,7 @@ func (a *App) top(c *ui.Context) {
 
 func (a *App) keyCap(c *ui.Context, key string) {
 	ui.Div(c, layout.PadVH(2, 5), layout.Center()).Radius(5).Bg(a.p.panel).Border(1, a.p.border).Body(func() {
-		label(c, key, 10, a.p.subtle).NoWrap()
+		label(c, key, 10, a.p.subtle).Weight(text.Semibold).NoWrap()
 	})
 }
 

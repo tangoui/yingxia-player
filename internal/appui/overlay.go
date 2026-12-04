@@ -411,22 +411,27 @@ func (a *App) searchOverlay(c *ui.Context) {
 	a.overlay(c, searchPanelWidth, true, a.closeSearch, func() {
 		ui.Row(c, func() {
 			ui.Icon(c, iconSearch).Size(20).Color(a.p.subtle)
-			in := ui.Input(c, &a.Query).Borderless().Placeholder("搜索影片、演员、类型").A11yLabel("搜索").Layout(layout.Fill(), layout.H(45))
-			if a.focusSearch {
-				in.Focus()
-				a.focusSearch = false
-			}
-			if in.Changed() && !a.Preview {
-				if a.Actions.CancelSearch != nil {
-					a.Actions.CancelSearch()
+			ui.ConfigProvider(c).Components(theme.Components{Input: theme.InputToken{
+				PaddingInline: 1, InputFontSize: 17,
+			}}).Body(func() {
+				in := ui.Input(c, &a.Query).Borderless().Placeholder("搜索片名、演员，跨所有片源").
+					A11yLabel("搜索").Layout(layout.Grow(1), layout.MinW(0), layout.H(24))
+				if a.focusSearch {
+					in.Focus()
+					a.focusSearch = false
 				}
-				a.searchAt = c.Now().Add(240 * time.Millisecond)
-			}
-			if in.Submitted() {
-				a.runSearch(a.Query)
-				c.Invalidate()
-			}
-			a.keyCap(c, "Esc")
+				if in.Changed() && !a.Preview {
+					if a.Actions.CancelSearch != nil {
+						a.Actions.CancelSearch()
+					}
+					a.searchAt = c.Now().Add(240 * time.Millisecond)
+				}
+				if in.Submitted() {
+					a.runSearch(a.Query)
+					c.Invalidate()
+				}
+			})
+			a.keyCap(c, "ESC")
 		}, layout.H(58), layout.Middle(), layout.Gap(10), layout.PadVH(0, 18))
 		ui.Div(c, layout.H(1)).Bg(a.p.line)
 		ui.Scroll(c, func() {
@@ -473,11 +478,12 @@ func (a *App) searchOverlay(c *ui.Context) {
 				if a.SearchBusy || len(result) == 0 {
 					title = "跨站搜索「" + q + "」"
 				}
+				ui.Gap(c, 10)
 				if a.textButton(c, title, iconRight, 38, a.p.field, a.p.muted) {
 					a.runSearch(q)
 					c.Invalidate()
 				}
-			}, layout.Padding(geom.Insets{Top: 14, Left: 18, Right: 18, Bottom: 26}))
+			}, layout.Padding(geom.Insets{Top: 14, Left: 18, Right: 18, Bottom: 16}))
 		}, layout.MaxH(max(100, c.Size().H-190)))
 	})
 }
@@ -574,6 +580,10 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 		}
 		b.Body(func() {
 			a.art(c, m, false, true, layout.Size(w, h), layout.Shrink(0))
+			textLayout := layout.Fill()
+			if compact {
+				textLayout = layout.Grow(1)
+			}
 			ui.Column(c, func() {
 				size, weight := float32(19), text.Bold
 				if compact {
@@ -621,7 +631,7 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 						}
 					}, layout.Gap(8), layout.Margin(geom.Insets{Top: 14}))
 				}
-			}, layout.Fill())
+			}, textLayout, layout.MinW(0))
 			if compact && a.action(c, "播放", iconPlay, true) {
 				open()
 			}

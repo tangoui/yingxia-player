@@ -129,7 +129,7 @@ func (a *App) row(c *ui.Context, title, desc string, control func()) {
 			if desc != "" {
 				label(c, desc, 12, a.p.subtle).Lines(2).LineHeight(18.6)
 			}
-		}, layout.Fill(), layout.Gap(4))
+		}, layout.Grow(1), layout.MinW(0), layout.Gap(4))
 		if control != nil {
 			control()
 		}

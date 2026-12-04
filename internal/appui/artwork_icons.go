@@ -4,6 +4,7 @@ import "github.com/tangoui/tango/ui/icon"
 
 // Artwork from the Yingxia visual prototype, drawn in Tango’s native canvas.
 var (
+	iconTrend      = &icon.Icon{Name: "yingxia:trend", Width: 1.8, Parts: []icon.Part{{D: "m4 16 5-5 3.5 3.5L20 7M15 7h5v5", Stroke: true}}}
 	iconHome       = &icon.Icon{Name: "yingxia:home", Width: 1.8, Parts: []icon.Part{{D: "M3.5 10.5 12 3.8l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.8H9.2v5.8H5A1.5 1.5 0 0 1 3.5 19z", Stroke: true}}}
 	iconTV         = &icon.Icon{Name: "yingxia:tv", Width: 1.8, Parts: []icon.Part{{D: "M5.5 6.5H18.5a2.5 2.5 0 0 1 2.5 2.5V17a2.5 2.5 0 0 1 -2.5 2.5H5.5a2.5 2.5 0 0 1 -2.5 -2.5V9a2.5 2.5 0 0 1 2.5 -2.5Z", Stroke: true}, {D: "m8.5 3 3.5 3.5L15.5 3", Stroke: true}}}
 	iconFilm       = &icon.Icon{Name: "yingxia:film", Width: 1.8, Parts: []icon.Part{{D: "M6 3.5H18a2.5 2.5 0 0 1 2.5 2.5V18a2.5 2.5 0 0 1 -2.5 2.5H6a2.5 2.5 0 0 1 -2.5 -2.5V6a2.5 2.5 0 0 1 2.5 -2.5Z", Stroke: true}, {D: "M8 3.5v17M16 3.5v17M3.5 9H8M3.5 15H8M16 9h4.5M16 15h4.5", Stroke: true}}}

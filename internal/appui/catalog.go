@@ -171,9 +171,23 @@ func (a *App) ranking(c *ui.Context) {
 		if a.rankCategory == "" {
 			a.rankCategory = "综合"
 		}
-		a.segment(c, a.rankCategory, []string{"综合", "剧集", "电影", "综艺"}, func(category string) {
-			a.rankCategory = category
-			c.Invalidate()
+		ui.Div(c, layout.Dir(layout.Row), layout.Gap(4), layout.Pad(3)).Radius(9).Bg(a.p.field).Body(func() {
+			for _, category := range []string{"综合", "剧集", "电影", "综艺"} {
+				button := ui.Div(c, layout.H(26), layout.Grow(1), layout.Center()).Radius(7)
+				foreground, weight := a.p.muted, text.Regular
+				if category == a.rankCategory {
+					button.Bg(a.p.side).Shadow([]paint.Shadow{{Y: 1, Blur: 3, Color: opacity(black, 51)}})
+					foreground, weight = a.p.text, text.Semibold
+				}
+				hit := buttonBox(button, category)
+				button.Body(func() {
+					label(c, category, 12, foreground).Weight(weight).NoWrap()
+				})
+				if hit.Clicked {
+					a.rankCategory = category
+					c.Invalidate()
+				}
+			}
 		})
 		movies := a.allMovies()
 		if a.rankCategory != "综合" {
@@ -197,8 +211,15 @@ func (a *App) ranking(c *ui.Context) {
 					ui.Column(c, func() {
 						label(c, m.Title, 13, a.p.text).Weight(text.Semibold).Ellipsis()
 						label(c, m.Category+" · "+strings.Split(m.Tags, " · ")[0], 11, a.p.subtle).Ellipsis()
-					}, layout.Fill(), layout.Gap(3))
-					label(c, fmt.Sprintf("%.1f万", 98-float64(index)*7.3), 11, a.p.subtle).NoWrap()
+					}, layout.Grow(1), layout.MinW(0), layout.Gap(3))
+					ui.Row(c, func() {
+						color := a.p.subtle
+						if index < 4 {
+							color = hex(0xff6b4a)
+							ui.Icon(c, iconTrend).Size(18).Color(color)
+						}
+						label(c, fmt.Sprintf("%.1f万", 98-float64(index)*7.3), 11, color).NoWrap()
+					}, layout.Gap(3), layout.Middle(), layout.Shrink(0))
 				})
 				if hit.Clicked {
 					a.OpenMovie(m)
