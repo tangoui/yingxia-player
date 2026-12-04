@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/tangoui/tango/ui/icon/lucide"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
+	"github.com/tangoui/tango/ui/text"
+	"github.com/tangoui/tango/ui/theme"
 )
 
 func (a *App) overlay(c *ui.Context, width float32, top bool, close func(), content func()) {
@@ -310,116 +313,257 @@ func (a *App) searchOverlay(c *ui.Context) {
 			a.keyCap(c, "Esc")
 		}, layout.H(58), layout.Middle(), layout.Gap(10), layout.PadVH(0, 18))
 		ui.Div(c, layout.H(1)).Bg(a.p.line)
-		ui.Column(c, func() {
-			q := strings.TrimSpace(a.Query)
-			if !a.searchAt.IsZero() {
-				if c.Now().Before(a.searchAt) {
-					c.WakeAt(a.searchAt)
-				} else {
-					a.searchAt = time.Time{}
-					if q != "" && a.Actions.Search != nil {
-						a.Actions.Search(q)
-					}
-				}
-			}
-			if q == "" {
-				label(c, "搜索历史", 12, a.p.subtle)
-				ui.Row(c, func() {
-					for _, entry := range a.State.Queries {
-						if a.chip(c, entry, false) {
-							a.runSearch(entry)
-							c.Invalidate()
+		ui.Scroll(c, func() {
+			ui.Column(c, func() {
+				q := strings.TrimSpace(a.Query)
+				if !a.searchAt.IsZero() {
+					if c.Now().Before(a.searchAt) {
+						c.WakeAt(a.searchAt)
+					} else {
+						a.searchAt = time.Time{}
+						if q != "" && a.Actions.Search != nil {
+							a.Actions.Search(q)
 						}
 					}
-				}, layout.Gap(8), layout.WrapItems())
-				if len(a.State.Queries) > 0 && a.action(c, "清空", nil, false) {
-					a.Update(func(s *store.State) { s.Queries = nil })
-					c.Invalidate()
 				}
-			} else {
+				if q == "" {
+					a.searchSuggestions(c)
+					return
+				}
 				result := a.matches(q)
 				if !a.Preview && a.QueryDone == q {
 					result = a.Results
 				}
-				if a.SearchBusy {
-					label(c, "正在搜索片源…", 12, a.p.subtle)
+				status := a.SearchStatus
+				if a.Preview {
+					status = "已搜索 18 个站点 · 3 个失效已跳过"
+				} else if a.SearchBusy {
+					status = "正在搜索片源…"
 				}
-				if len(result) > 0 {
-					label(c, "匹配影片", 12, a.p.subtle)
+				if status != "" {
+					ui.Row(c, func() {
+						label(c, status, 12, a.p.subtle).NoWrap()
+						ui.Div(c, layout.H(3), layout.Grow(1)).Radius(2).Bg(a.p.field).Paint(func(l *paint.List, r geom.Rect) {
+							if !a.SearchBusy {
+								gradient(l, r, 2, a.p.accent, a.p.glow)
+							}
+						})
+					}, layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Bottom: 12}))
 				}
-				for _, m := range result[:min(4, len(result))] {
-					a.searchItem(c, m, true)
+				for i, m := range result[:min(4, len(result))] {
+					a.searchItem(c, m, true, i == 0)
 				}
-				if a.action(c, "跨站搜索「"+q+"」", lucide.Search, true) {
+				title := fmt.Sprintf("在结果页按分类查看全部 %d 部", len(result))
+				if a.SearchBusy || len(result) == 0 {
+					title = "跨站搜索「" + q + "」"
+				}
+				if a.textButton(c, title, lucide.ChevronRight, 38, a.p.field, a.p.muted) {
 					a.runSearch(q)
 					c.Invalidate()
 				}
-			}
-		}, layout.Gap(8), layout.PadVH(14, 18))
+			}, layout.Padding(geom.Insets{Top: 14, Left: 18, Right: 18, Bottom: 18}))
+		}, layout.MaxH(max(100, c.Size().H-190)))
 	})
 }
 
-func (a *App) searchItem(c *ui.Context, m Movie, compact bool) {
-	w, h, pad, gap := float32(120), float32(168), float32(16), float32(20)
+func (a *App) searchSuggestions(c *ui.Context) {
+	ui.Row(c, func() {
+		label(c, "搜索历史", 12, a.p.subtle)
+		ui.Spacer(c)
+		if len(a.State.Queries) > 0 && a.textButton(c, "清除", nil, 18, theme.Color{}, a.p.subtle) {
+			a.Update(func(s *store.State) { s.Queries = nil })
+			c.Invalidate()
+		}
+	}, layout.Middle(), layout.Margin(geom.Insets{Top: 6, Bottom: 10}))
+	ui.Row(c, func() {
+		for _, entry := range a.State.Queries {
+			if a.textButton(c, entry, nil, 28, a.p.field, a.p.muted) {
+				a.Query = entry
+				a.focusSearch = true
+				a.searchAt = c.Now()
+				c.Invalidate()
+			}
+		}
+	}, layout.Gap(8), layout.WrapItems(), layout.Margin(geom.Insets{Bottom: 18}))
+	movies := a.Recommended[:min(len(a.Recommended), 8)]
+	if len(movies) == 0 {
+		return
+	}
+	label(c, "热搜榜", 12, a.p.subtle).Layout(layout.Margin(geom.Insets{Top: 6, Bottom: 10}))
+	for start := 0; start < len(movies); start += 2 {
+		ui.Row(c, func() {
+			for i, m := range movies[start:min(len(movies), start+2)] {
+				b := ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.Fill(), layout.PadVH(0, 8), layout.Middle(), layout.Gap(10)).Radius(8)
+				hit := buttonBox(b, m.Title)
+				if hit.Hovered {
+					b.Bg(a.p.hover)
+				}
+				b.Body(func() {
+					n := start + i
+					color := a.p.subtle
+					if n < 3 {
+						color = []theme.Color{hex(0xff4d4f), hex(0xff8a3d), hex(0xffbf3c)}[n]
+					}
+					label(c, fmt.Sprint(n+1), 14, color).Italic().Weight(text.Weight(800)).Layout(layout.W(18))
+					label(c, m.Title, 13, a.p.text).Ellipsis()
+				})
+				if hit.Clicked {
+					a.Query = m.Title
+					a.focusSearch = true
+					a.searchAt = c.Now()
+					c.Invalidate()
+				}
+			}
+		}, layout.Gap(20), layout.Margin(geom.Insets{Bottom: 2}))
+	}
+}
+
+func (a *App) textButton(c *ui.Context, caption string, trailing *icon.Icon, height float32, bg, color theme.Color) bool {
+	box := ui.Div(c, layout.Dir(layout.Row), layout.H(height), layout.Center(), layout.PadVH(0, 12), layout.Gap(4)).Radius(min(14, height/2)).Bg(bg)
+	hit := buttonBox(box, caption)
+	if hit.Hovered || hit.FocusVisible {
+		color = a.p.accent
+	}
+	box.Body(func() {
+		label(c, caption, 12.5, color).NoWrap()
+		if trailing != nil {
+			ui.Icon(c, trailing).Size(15).Color(color)
+		}
+	})
+	return hit.Clicked
+}
+
+func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
+	w, h, pad, gap, radius := float32(120), float32(168), float32(17), float32(20), float32(16)
 	if compact {
-		w, h, pad, gap = 64, 88, 10, 14
+		w, h, pad, gap, radius = 64, 88, 10, 14, 12
 	}
 	ui.Key(c, m.Key, func() {
-		b := ui.Div(c, layout.Dir(layout.Row), layout.Gap(gap), layout.Middle(), layout.Pad(pad)).Radius(16)
-		if !compact {
+		b := ui.Div(c, layout.Dir(layout.Row), layout.Gap(gap), layout.Pad(pad)).Radius(radius)
+		if compact {
+			b.Style(layout.Middle())
+		} else {
 			b.Bg(a.p.panel).Border(1, a.p.line)
 		}
-		if b.Hovered() {
+		open := func() {
+			a.closeSearch()
+			a.OpenMovie(m)
+			c.Invalidate()
+		}
+		hit := buttonBox(b, m.Title)
+		if compact && (hit.Hovered || selected) {
+			b.Bg(a.p.hover)
+		} else if hit.Hovered {
 			b.Border(1, a.p.border)
 		}
 		b.Body(func() {
-			a.art(c, m, false, true, layout.Size(w, h))
+			a.art(c, m, false, true, layout.Size(w, h), layout.Shrink(0))
 			ui.Column(c, func() {
-				size := float32(19)
+				size, weight := float32(19), text.Bold
 				if compact {
-					size = 15
-				}
-				heading(c, m.Title, size, a.p.text).Ellipsis()
-				label(c, strings.Trim(m.Category+" · "+movieMeta(m)+" · "+m.Notes, " ·"), 12.5, a.p.subtle).Ellipsis()
-				if !compact && m.Description != "" {
-					label(c, m.Description, 13, a.p.muted).Lines(2)
+					size, weight = 15, text.Semibold
 				}
 				ui.Row(c, func() {
-					shown := map[string]bool{}
-					for _, ref := range m.References {
-						if ref.SiteName != "" && !shown[ref.SiteName] && len(shown) < 4 {
-							a.pill(c, ref.SiteName, false)
-							shown[ref.SiteName] = true
+					before, match, after := m.Title, "", ""
+					if query := strings.TrimSpace(a.Query); query != "" {
+						if left, right, found := strings.Cut(m.Title, query); found {
+							before, match, after = left, query, right
 						}
 					}
-					for _, route := range m.Routes {
-						if route.Site != "" && !shown[route.Site] && len(shown) < 4 {
-							a.pill(c, route.Site, false)
-							shown[route.Site] = true
-						}
+					ui.RichText(c, ui.Span{Text: before, Bold: weight >= text.Semibold}, ui.Span{Text: match, Bold: true, Color: a.p.accent},
+						ui.Span{Text: after, Bold: weight >= text.Semibold}).Size(size)
+					if m.Score > 0 && !compact {
+						label(c, fmt.Sprintf("%.1f", m.Score), 16, hex(0xffb020)).Weight(text.Weight(800)).Italic()
 					}
-				}, layout.Gap(6), layout.WrapItems())
-				if !compact && a.action(c, "立即播放", lucide.Play, true) {
-					a.OpenMovie(m)
-					c.Invalidate()
+				}, layout.Gap(10), layout.Middle())
+				meta := strings.Trim(m.Category+" · "+movieMeta(m), " ·")
+				if !compact {
+					meta = strings.Trim(meta+" · "+m.Notes, " ·")
 				}
-			}, layout.Fill(), layout.Gap(7))
-			if compact && a.iconButton(c, lucide.ChevronRight, "打开 "+m.Title, 30, a.p.muted) {
-				a.OpenMovie(m)
-				a.SearchOpen = false
-				c.Invalidate()
+				ui.Row(c, func() {
+					label(c, meta, 12.5, a.p.subtle).Ellipsis()
+					if compact && m.Score > 0 {
+						label(c, fmt.Sprintf("%.1f", m.Score), 12, hex(0xffc857)).Weight(text.Bold).NoWrap()
+					}
+				}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Top: map[bool]float32{true: 5, false: 7}[compact]}))
+				if !compact && m.Description != "" {
+					label(c, m.Description, 13, a.p.muted).Lines(2).LineHeight(22.1).
+						Layout(layout.Margin(geom.Insets{Top: 10}), layout.MaxW(640))
+				}
+				if !compact && m.Cast != "" {
+					label(c, "主演："+m.Cast, 12.5, a.p.subtle).Ellipsis().Layout(layout.Margin(geom.Insets{Top: 7}))
+				}
+				a.searchSources(c, m, compact)
+				if !compact {
+					ui.Row(c, func() {
+						if a.action(c, "立即播放", lucide.Play, true) {
+							open()
+						}
+						if a.action(c, "追剧", lucide.Bookmark, false) {
+							a.toggleFollow(m)
+							c.Invalidate()
+						}
+					}, layout.Gap(8), layout.Margin(geom.Insets{Top: 14}))
+				}
+			}, layout.Fill())
+			if compact && a.action(c, "播放", lucide.Play, true) {
+				open()
 			}
 		})
-		if b.Clicked() {
-			a.OpenMovie(m)
-			a.SearchOpen = false
-			c.Invalidate()
+		if hit.Clicked {
+			open()
 		}
 	})
 }
 
+func (a *App) searchSources(c *ui.Context, m Movie, compact bool) {
+	var sources []string
+	for _, ref := range m.References {
+		if ref.SiteName != "" && !slices.Contains(sources, ref.SiteName) {
+			sources = append(sources, ref.SiteName)
+		}
+	}
+	for _, route := range m.Routes {
+		if route.Site != "" && !slices.Contains(sources, route.Site) {
+			sources = append(sources, route.Site)
+		}
+	}
+	if a.Preview {
+		id, _ := strconv.Atoi(strings.TrimPrefix(m.Key, "preview:"))
+		sources = []string{"青岚资源", "飞雪影视", "橘子云", "夜航 CMS"}[:2+id%3]
+	}
+	if len(sources) == 0 {
+		return
+	}
+	ui.Row(c, func() {
+		for i, source := range sources[:min(len(sources), 4)] {
+			paddingY, paddingX, font := float32(3), float32(9), float32(11.5)
+			if compact {
+				paddingY, paddingX, font = 2, 7, 11
+			}
+			ui.Div(c, layout.Dir(layout.Row), layout.PadVH(paddingY, paddingX), layout.Middle(), layout.Gap(5)).Radius(6).Bg(a.p.field).Body(func() {
+				if !compact {
+					color := []theme.Color{hex(0x3b82f6), hex(0x10b981), hex(0xf59e0b), hex(0x8b5cf6)}[i]
+					ui.Div(c, layout.Size(6, 6)).Radius(3).Bg(color)
+					if a.Preview {
+						source += " · " + []string{"4K", "1080P", "1080P", "720P"}[i]
+					}
+				}
+				label(c, source, font, a.p.muted).NoWrap()
+			})
+		}
+		if compact {
+			label(c, fmt.Sprintf("共 %d 个来源已合并", len(sources)), 11, a.p.subtle).NoWrap()
+		}
+	}, layout.Gap(6), layout.WrapItems(), layout.Margin(geom.Insets{Top: map[bool]float32{true: 8, false: 12}[compact]}))
+}
+
 func (a *App) results(c *ui.Context) {
-	a.pageHead(c, "搜索结果", fmt.Sprintf("「%s」 · %d 部影片", a.Query, len(a.Results)), func() {
+	summary := fmt.Sprintf("共 %d 部", len(a.Results))
+	if a.Preview {
+		summary += " · 已搜索 18 个站点，跳过 3 个失效站点"
+	}
+	a.pageHead(c, "“"+a.Query+"”的搜索结果", summary, func() {
 		if a.SearchBusy && a.action(c, "取消搜索", lucide.X, false) && a.Actions.CancelSearch != nil {
 			a.Actions.CancelSearch()
 		}
@@ -439,7 +583,17 @@ func (a *App) results(c *ui.Context) {
 			if cat != "全部" && !slices.ContainsFunc(a.Results, func(m Movie) bool { return m.Category == cat }) {
 				continue
 			}
-			if a.chip(c, cat, a.resultCategory == cat) {
+			caption := cat
+			if cat != "全部" {
+				count := 0
+				for _, m := range a.Results {
+					if m.Category == cat {
+						count++
+					}
+				}
+				caption += fmt.Sprintf(" %d", count)
+			}
+			if a.chip(c, caption, a.resultCategory == cat) {
 				a.resultCategory = cat
 				c.Invalidate()
 			}
@@ -448,10 +602,16 @@ func (a *App) results(c *ui.Context) {
 	ui.Column(c, func() {
 		for _, m := range a.Results {
 			if a.resultCategory == "全部" || m.Category == a.resultCategory {
-				a.searchItem(c, m, false)
+				a.searchItem(c, m, false, false)
 			}
 		}
 	}, layout.Gap(12))
+	if a.Preview {
+		rec := slices.DeleteFunc(a.allMovies(), func(m Movie) bool {
+			return slices.ContainsFunc(a.Results, func(result Movie) bool { return result.Key == m.Key })
+		})
+		a.rail(c, "你可能也想看", "", rec[:min(8, len(rec))], false, "")
+	}
 }
 
 func (a *App) notificationPanel(c *ui.Context) {

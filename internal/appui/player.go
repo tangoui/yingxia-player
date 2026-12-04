@@ -292,7 +292,7 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 				heading(c, p.movie.Title, 24, opacity(white, 116)).Ellipsis()
 			})
 		}
-		if p.danmaku && (a.Preview || p.comment != "") {
+		if p.danmaku && p.comment != "" {
 			for i, t := range []string{p.comment, "前方高能！！", "这一帧可以当壁纸"} {
 				if t == "" || i > 0 && !a.Preview {
 					continue

@@ -92,7 +92,7 @@ func fixtureApp(t *testing.T) *App {
 	a.LocalFolder = "~/Movies/纪录片/深海之下"
 	for i, episode := range episodes {
 		a.Local = append(a.Local, Movie{
-			Key: fmt.Sprintf("local-0-%d", i), Title: episode.Name, Category: "本地", Hue: 200 + i*11, Art: "wave", Notes: localTimes[i],
+			Key: fmt.Sprintf("local-0-%d", i), Title: episode.Name, Category: "本地", Hue: 200 + i*11, Art: "wave", Notes: localTimes[i], Progress: []float32{1, .35, 0, 0, 0, 0}[i],
 			Routes: []Route{{Name: "本地文件", Episodes: episodes}},
 		})
 	}
@@ -101,6 +101,7 @@ func fixtureApp(t *testing.T) *App {
 	a.Health["live"] = SourceHealth{120, 126, ""}
 	a.Unread = true
 	a.liveGroup, a.liveChannel, a.liveDay = 1, 3, 1
+	a.liveStars[0], a.liveStars[1] = true, true
 	return a
 }
 
@@ -120,7 +121,7 @@ func TestHeadlessPages(t *testing.T) {
 				a.Page = map[string]string{"tv": "剧集", "film": "电影", "card-hover": "电影", "variety": "综艺", "anime": "动漫", "documentary": "纪录片", "short": "短剧"}[name]
 			case "local-player", "local-info":
 				m := a.Local[1]
-				m.Title = "深海之下"
+				m.Title, m.Hue = "深海之下", 200
 				a.OpenMovie(m)
 				a.Player.episode = 1
 				a.Player.position = 1040
