@@ -495,7 +495,7 @@ func (a *App) searchOverlay(c *ui.Context) {
 					a.runSearch(q)
 					c.Invalidate()
 				}
-			}, layout.Padding(geom.Insets{Top: 14, Left: 19, Right: 19, Bottom: 16}))
+			}, layout.Padding(geom.Insets{Top: 14, Left: 19, Right: 19, Bottom: 19}))
 		}, layout.MaxH(max(100, c.Size().H-190)))
 	})
 }
