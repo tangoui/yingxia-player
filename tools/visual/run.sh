@@ -13,22 +13,20 @@ if [[ $# -eq 3 ]]; then
   baseline="$(cd "$3" && pwd)"
 fi
 cd "$(dirname "$0")/../.."
-if [[ -z "$baseline" ]]; then
-  node tools/visual/prototype.cjs "$prototype" "$report"
-  python3 tools/visual/report.py art "$report"
-else
-  test "$baseline" != "$report"
-  if [[ -L "$report/prototype" ]]; then
-    rm "$report/prototype"
-  fi
-  if [[ -e "$report/prototype" ]]; then
-    echo "Refusing to replace existing $report/prototype" >&2
-    exit 2
-  fi
-  ln -s "$baseline/prototype" "$report/prototype"
+if [[ "$baseline" == "$report" ]]; then
+  echo 'The report and first-round directories must be different.' >&2
+  exit 2
 fi
-art_root="${baseline:-$report}/art"
+if [[ -L "$report/prototype" ]]; then
+  echo 'Use a report directory with its own prototype captures.' >&2
+  exit 2
+fi
+node tools/visual/prototype.cjs "$prototype" "$report"
+if [[ "${YINGXIA_VISUAL_REUSE_ART:-}" != 1 ]]; then
+  python3 tools/visual/report.py art "$report"
+fi
 mkdir -p "$report/tango"
-YINGXIA_SCREENSHOTS="$report/tango" YINGXIA_VISUAL_ART="$art_root" \
+YINGXIA_SCREENSHOTS="$report/tango" YINGXIA_VISUAL_ART="$report/art" \
+  YINGXIA_VISUAL_INTERACTIONS="$report/prototype/interactions.json" \
   go test ./internal/appui -count=1 -run '^TestHeadlessPages$'
 python3 tools/visual/report.py compare "$report" "$baseline"

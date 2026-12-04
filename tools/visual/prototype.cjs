@@ -46,6 +46,24 @@ const cases = [
   ['import-busy', 'openImport(); document.querySelector("#impurl").value="https://example.com/tvbox.json"; runImport()']
 ];
 
+// A second, user-reachable state for each of the first-round captures.
+const controls = [
+  '.stnav button:nth-child(2)', '.stnav button:first-child', '.krow', '.stnav button:nth-child(2)',
+  '.lgrid .card .pic', '.pbody .fi', '.pbot .cb', '.wcard', '.mdf .btn.pri',
+  '.mdf .btn.pri', '.ntf .ni', '.sitem:nth-of-type(3)', '.ritem', '.pfail .btn.pri',
+  '.minictl .x', '.hero .list button:nth-child(2)', '.grid .card .pic', '.grid .card:nth-child(2) .pic',
+  '.grid .card .pic', '.grid .card .pic', '.grid .card .pic', '.grid .card .pic',
+  '.lchans .ch', '.fitem', '.fitem', '.cfg .btn', '.stnav button:first-child',
+  '.stnav button:nth-child(2)', '.stnav button:nth-child(2)', '.stnav button:nth-child(2)',
+  '.pbody .ep:nth-child(2)', '.lines button:nth-child(2)', '.minirel .card .pic',
+  '.pbot .cb', '.hero .list button:nth-child(2)', '.grid .card:nth-child(2) .pic',
+  '[data-k="综艺"]', '.mdf .btn.ghost',
+];
+const legacyCount = cases.length;
+for (const [index, [name, setup]] of cases.slice().entries()) {
+  cases.push([name + '-interaction', setup, controls[index]]);
+}
+
 async function captureCases(browser) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, deviceScaleFactor: 2 });
   const errors = [];
@@ -57,8 +75,12 @@ async function captureCases(browser) {
   const selection = process.env.YINGXIA_VISUAL_CASE;
   const boundsPath = path.join(output, 'prototype', 'bounds.json');
   const measurements = selection ? JSON.parse(await fs.readFile(boundsPath, 'utf8')) : {};
+  const interactionPath = path.join(output, 'prototype', 'interactions.json');
+  const interactions = selection ? JSON.parse(await fs.readFile(interactionPath, 'utf8')) : {};
   for (const [index, [name, setup, hover]] of cases.entries()) {
     if (selection && name !== selection) continue;
+    const interaction = index >= legacyCount;
+    const baseName = name.replace(/-interaction$/, '');
     await page.mouse.move(0, 0);
     await page.goto(pathToFileURL(path.resolve(prototype)).href);
     await page.evaluate(({name, setup}) => {
@@ -82,14 +104,39 @@ async function captureCases(browser) {
       if (name === 'mini') {
         document.querySelectorAll('.toast').forEach(el => el.classList.remove('show'));
       }
-    }, {name, setup});
+    }, {name:baseName, setup});
     await page.addStyleTag({ content: '.dpanel,.skiptip {display:none} .hero .bar i.on::after {animation:none;transform:scaleX(0)} .dmprev span {animation-play-state:paused}' });
-    if (name === 'import') await page.waitForFunction(() => document.querySelector('#impgo').textContent === '完成');
-    if (name === 'search') await page.locator('.sall').waitFor();
-    if (name === 'mini') await page.mouse.move(1240, 800);
-    if (hover) await page.locator(hover).first().hover();
+    if (baseName === 'import') await page.waitForFunction(() => document.querySelector('#impgo').textContent === '完成');
+    if (baseName === 'search') await page.locator('.sall').waitFor();
+    if (baseName === 'mini') await page.mouse.move(1240, 800);
+    if (hover && interaction) {
+      // Locator.hover scrolls the page to the center of a partially clipped box.
+      // Use the visible part of the target without changing the scenario’s scroll.
+      await page.waitForTimeout(240);
+      const target = page.locator(hover).first();
+      const point = await target.evaluate(el => {
+        const win = document.querySelector('#win').getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        let left = Math.max(win.left, box.left), right = Math.min(win.right, box.right);
+        let top = Math.max(win.top, box.top), bottom = Math.min(win.bottom, box.bottom);
+        for (let parent = el.parentElement; parent && parent.id !== 'win'; parent = parent.parentElement) {
+          const style = getComputedStyle(parent);
+          const bounds = parent.getBoundingClientRect();
+          if (style.overflowX !== 'visible') { left = Math.max(left, bounds.left); right = Math.min(right, bounds.right); }
+          if (style.overflowY !== 'visible') { top = Math.max(top, bounds.top); bottom = Math.min(bottom, bounds.bottom); }
+        }
+        if (right <= left || bottom <= top) throw new Error('Target is clipped');
+        const x = (left + right) / 2, y = (top + bottom) / 2;
+        if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Target is covered');
+        return {x, y, logicalX:x - win.x, logicalY:y - win.y};
+      });
+      await page.mouse.move(point.x, point.y);
+      interactions[name] = {selector:hover, x:point.logicalX, y:point.logicalY};
+    } else if (hover) {
+      await page.locator(hover).first().hover({timeout:3000});
+    }
     await page.waitForTimeout(hover ? 550 : 420);
-    if (name === 'player-danmaku') {
+    if (baseName === 'player-danmaku') {
       await page.evaluate(() => {
         const values = [['细节控狂喜', '#fff'], ['前方高能！！', '#ffd166'], ['这一帧可以当壁纸', '#7bdff2']];
         values.forEach(([caption, color], index) => {
@@ -116,18 +163,22 @@ async function captureCases(browser) {
   }
   if (errors.length) throw new AggregateError(errors, 'Prototype script errors');
   await fs.writeFile(path.join(output, 'prototype', 'bounds.json'), JSON.stringify(measurements, null, 2));
+  await fs.writeFile(interactionPath, JSON.stringify(interactions, null, 2));
   await page.close();
 }
 
 async function captureArt(browser) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, deviceScaleFactor: 1 });
+  const artScale = 2;
+  const page = await browser.newPage({ viewport: { width: 1440, height: 920 }, deviceScaleFactor: artScale });
   await page.goto(pathToFileURL(path.resolve(prototype)).href);
   const sheets = await page.evaluate(() => {
     const items = SHOWS.flatMap(show => [
       [show.id + '-portrait', art(show), 300, 420],
-      [show.id + '-portrait-clean', art(show, false, {noTitle:1, noFigure:1}), 300, 420],
+      [show.id + '-portrait-clean', art(show, false, {noTitle:1}), 300, 420],
+      [show.id + '-portrait-clean-no-figure', art(show, false, {noTitle:1, noFigure:1}), 300, 420],
       [show.id + '-land', art(show, true, {seed:2}), 480, 270],
       [show.id + '-land-clean', art(show, true, {noTitle:1, seed:5}), 480, 270],
+      [show.id + '-land-clean-seed2', art(show, true, {noTitle:1, seed:2}), 480, 270],
     ]);
     FOLDERS.forEach((folder, index) => folder.files.forEach((file, item) => {
       items.push(['local-' + index + '-' + item, lart(index, item), 480, 270]);
@@ -139,10 +190,20 @@ async function captureArt(browser) {
       items.map(([, markup, width, height]) => '<div style="width:' + width + 'px;height:' + height + 'px">' + markup + '</div>').join('') + '</main></body>');
     await page.locator('main').screenshot({path:path.join(output, 'art', 'sheet-' + index + '.png')});
   }
-  await fs.writeFile(path.join(output, 'art', 'sheets.json'), JSON.stringify(
-    sheets.map(items => items.map(([name, , width, height]) => [name, width, height]))
-  ));
+  await fs.writeFile(path.join(output, 'art', 'sheets.json'), JSON.stringify({
+    scale: artScale,
+    sheets: sheets.map(items => items.map(([name, , width, height]) => [name, width, height]))
+  }));
   await page.close();
+
+  const hero = await browser.newPage({ viewport:{width:1104,height:360}, deviceScaleFactor:2 });
+  await hero.goto(pathToFileURL(path.resolve(prototype)).href);
+  const artwork = await hero.evaluate(() => HERO.map(show => [show.id, art(show, true, {noTitle:1, seed:5})]));
+  for (const [id, markup] of artwork) {
+    await hero.setContent('<body style="margin:0"><style>svg{width:100%;height:360px;display:block}</style>' + markup);
+    await hero.screenshot({path:path.join(output, 'art', id + '-land-clean-hero.png')});
+  }
+  await hero.close();
 }
 
 async function main() {
@@ -151,7 +212,7 @@ async function main() {
   const browser = await chromium.launch({headless:true, executablePath:edge});
   try {
     if (!process.env.YINGXIA_VISUAL_CASE && !process.env.YINGXIA_VISUAL_REUSE_ART) await captureArt(browser);
-    await captureCases(browser);
+    if (!process.env.YINGXIA_VISUAL_ART_ONLY) await captureCases(browser);
   } finally {
     await browser.close();
   }
