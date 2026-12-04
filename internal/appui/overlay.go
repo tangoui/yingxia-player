@@ -432,7 +432,7 @@ func (a *App) searchOverlay(c *ui.Context) {
 				}
 			})
 			a.keyCap(c, "ESC")
-		}, layout.H(58), layout.Middle(), layout.Gap(10), layout.PadVH(0, 18))
+		}, layout.H(58), layout.Middle(), layout.Gap(10), layout.PadVH(0, 19))
 		ui.Div(c, layout.H(1)).Bg(a.p.line)
 		ui.Scroll(c, func() {
 			ui.Column(c, func() {
@@ -463,10 +463,11 @@ func (a *App) searchOverlay(c *ui.Context) {
 				}
 				if status != "" {
 					ui.Row(c, func() {
-						label(c, status, 12, a.p.subtle).NoWrap()
+						label(c, status, 12, a.p.subtle).LineHeight(17).NoWrap()
 						ui.Div(c, layout.H(3), layout.Grow(1)).Radius(2).Bg(a.p.field).Paint(func(l *paint.List, r geom.Rect) {
 							if !a.SearchBusy {
-								gradient(l, r, 2, a.p.accent, a.p.glow)
+								l.LinearStops(r, geom.Rad(2), geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
+									paint.Stop{Offset: 0, Color: a.p.accent}, paint.Stop{Offset: 1, Color: a.p.glow})
 							}
 						})
 					}, layout.Gap(10), layout.Middle(), layout.Margin(geom.Insets{Bottom: 12}))
@@ -479,11 +480,22 @@ func (a *App) searchOverlay(c *ui.Context) {
 					title = "跨站搜索「" + q + "」"
 				}
 				ui.Gap(c, 10)
-				if a.textButton(c, title, iconRight, 38, a.p.field, a.p.muted) {
+				footer := ui.Div(c, layout.Dir(layout.Row), layout.H(38), layout.Center(), layout.Gap(4)).
+					Radius(10).Bg(a.p.field)
+				hit := buttonBox(footer, title)
+				color := a.p.muted
+				if hit.Hovered || hit.FocusVisible {
+					color = a.p.accent
+				}
+				footer.Body(func() {
+					label(c, title, 12.5, color).LineHeight(18).NoWrap()
+					ui.Icon(c, iconRight).Size(15).Color(color)
+				})
+				if hit.Clicked {
 					a.runSearch(q)
 					c.Invalidate()
 				}
-			}, layout.Padding(geom.Insets{Top: 14, Left: 18, Right: 18, Bottom: 16}))
+			}, layout.Padding(geom.Insets{Top: 14, Left: 19, Right: 19, Bottom: 16}))
 		}, layout.MaxH(max(100, c.Size().H-190)))
 	})
 }
@@ -681,7 +693,8 @@ func (a *App) searchSources(c *ui.Context, m Movie, compact bool) {
 		if compact {
 			label(c, fmt.Sprintf("共 %d 个来源已合并", len(sources)), 11, a.p.subtle).NoWrap()
 		}
-	}, layout.Gap(6), layout.WrapItems(), layout.Margin(geom.Insets{Top: map[bool]float32{true: 8, false: 12}[compact]}))
+	}, layout.Gap(map[bool]float32{true: 5, false: 6}[compact]), layout.WrapItems(),
+		layout.Margin(geom.Insets{Top: map[bool]float32{true: 8, false: 12}[compact]}))
 }
 
 func (a *App) results(c *ui.Context) {
