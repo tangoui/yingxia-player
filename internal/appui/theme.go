@@ -79,5 +79,20 @@ func TangoTheme(light bool, accent string) *theme.Theme {
 	t.BgLayout, t.BgContainer, t.BgElevated = p.bg, p.field, p.panel
 	t.Text, t.TextHeading, t.TextSecondary, t.TextTertiary, t.TextQuaternary = p.text, p.text, p.muted, p.subtle, p.subtle
 	t.Border, t.BorderSecondary, t.TextOnPrimary = p.border, p.line, p.ink
-	return t
+	return t.Override(theme.Components{
+		Slider: theme.SliderToken{
+			RailSize: 4, RailBg: p.border, RailHoverBg: p.border,
+			TrackBg: p.accent, TrackHoverBg: p.accent,
+			HandleSize: 13, HandleSizeHover: 13, HandleBg: p.accent,
+			HandleColor: p.accent, HandleActiveColor: p.accent,
+		},
+		HotkeyInput: theme.HotkeyInputToken{MinWidth: 26, PaddingInline: 3, KeyGap: 4},
+		Input: theme.InputToken{
+			PaddingInline: 14, InputFontSize: 13, ControlRadius: 10,
+			Bg: p.field, ActiveBg: p.field, HoverBg: p.field,
+			ActiveBorderColor: p.accent, HoverBorderColor: p.border,
+			PlaceholderColor: p.subtle, ContentColor: p.text,
+			ActiveShadowColor: opacity(p.accent, 46), ActiveShadowWidth: 3,
+		},
+	})
 }

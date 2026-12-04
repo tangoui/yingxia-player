@@ -51,7 +51,10 @@ func (a *App) overlay(c *ui.Context, width float32, top bool, close func(), cont
 			if top {
 				y = -y
 			}
-			panel.Transform(geom.Translate(0, y)).Body(content)
+			panel.Transform(geom.Translate(0, y)).Body(func() {
+				wrapper := ui.Div(c)
+				wrapper.Scale(.98 + .02*motion).Body(content)
+			})
 		}, bounds, place, layout.Middle(), layout.Padding(geom.Insets{Top: map[bool]float32{true: 70}[top]}))
 	}, layout.Dir(layout.Stack))
 	if c.EscapeAt(layer.ID()) {
@@ -100,65 +103,118 @@ func (a *App) field(c *ui.Context, name, placeholder string, value *string, focu
 }
 
 func (a *App) importDialog(c *ui.Context) {
-	a.dialogHeading(c, lucide.Database, "导入片源", "配置只保存在本机")
+	a.dialogHeading(c, lucide.Database, "导入片源", "配置只保存在本机，影匣不内置任何片源")
 	current := "点播配置"
 	if a.ImportKind == "live" {
 		current = "直播列表"
 	}
+	a.importTabs(c, current)
 	if !a.ImportBusy && !a.ImportDone {
-		a.segment(c, current, []string{"点播配置", "直播列表"}, func(s string) {
-			a.ImportKind = "vod"
-			if s == "直播列表" {
-				a.ImportKind = "live"
-			}
-			a.Address, a.ImportStatus = "", ""
-		})
-		ui.Gap(c, 18)
 		key, placeholder := "配置地址（TVBox 单仓或多仓 JSON）", "https://…/config.json"
 		if a.ImportKind == "live" {
 			key, placeholder = "频道列表地址（M3U / TXT）", "https://…/live.m3u"
 		}
 		submitted := a.field(c, key, placeholder, &a.Address, true)
-		a.field(c, "名称（可选）", "例如：我的配置", &a.SourceName, false)
+		nameHint := "例如：我的点播配置"
+		if a.ImportKind == "live" {
+			nameHint = "例如：家庭 IPTV"
+		}
+		a.field(c, "名称（可选）", nameHint, &a.SourceName, false)
 		if submitted {
 			a.importStart(c)
 		}
 	}
 	if a.ImportBusy || a.ImportDone {
-		progress := []string{"读取配置", "识别片源", "保存到本机"}
-		for _, step := range progress {
-			ui.Row(c, func() {
-				ic := lucide.LoaderCircle
-				if a.ImportDone {
-					ic = lucide.CircleCheck
-				}
-				ui.Icon(c, ic).Size(22).Color(a.p.accent)
-				label(c, step, 13, a.p.text)
-			}, layout.Middle(), layout.Gap(12), layout.H(36))
-		}
+		a.importProgress(c)
 	}
-	if a.ImportStatus != "" {
+	if a.ImportStatus != "" && (!a.Preview || !a.ImportBusy && !a.ImportDone) {
 		label(c, a.ImportStatus, 12, a.p.muted).Lines(3)
 	}
 	ui.Row(c, func() {
-		if !a.ImportBusy && !a.ImportDone && a.action(c, "选择本地文件", lucide.Folder, false) {
-			a.choose("config")
-		}
+		ui.Row(c, func() {
+			label(c, "也可以", 12, a.p.subtle).NoWrap()
+			link := ui.Link(c, "选择本地文件")
+			link.Size(12).Color(a.p.accent)
+			if link.Clicked() && !a.ImportBusy && !a.ImportDone {
+				a.choose("config")
+			}
+		}, layout.Gap(4), layout.Middle())
 		ui.Spacer(c)
-		if !a.ImportDone && a.action(c, "取消", nil, false) {
+		if a.action(c, "取消", nil, false) {
 			a.closeModal()
 			c.Invalidate()
 		}
-		if a.ImportDone {
+		switch {
+		case a.ImportDone:
 			if a.action(c, "完成", nil, true) {
 				a.closeModal()
 				a.Navigate("sources")
 				c.Invalidate()
 			}
-		} else if !a.ImportBusy && a.action(c, "导入", nil, true) {
-			a.importStart(c)
+		case a.ImportBusy:
+			a.styledAction(c, "导入中…", nil, primaryButton, false, true)
+		default:
+			if a.action(c, "导入", nil, true) {
+				a.importStart(c)
+			}
 		}
 	}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Top: 22}))
+}
+
+func (a *App) importTabs(c *ui.Context, current string) {
+	ui.Div(c, layout.Dir(layout.Row), layout.Gap(4), layout.Pad(3), layout.Margin(geom.Insets{Bottom: 18})).Radius(10).Bg(a.p.field).Body(func() {
+		for _, title := range []string{"点播配置", "直播列表"} {
+			b := ui.Div(c, layout.H(30), layout.Fill(), layout.Center()).Radius(8)
+			color, weight := a.p.muted, text.Regular
+			if title == current {
+				background := a.p.side
+				if a.p.bg == hex(0x0c0d10) {
+					background = hex(0x2a2e38)
+				}
+				b.Bg(background).Shadow([]paint.Shadow{{Y: 1, Blur: 3, Color: opacity(black, 51)}})
+				color, weight = a.p.text, text.Semibold
+			}
+			hit := buttonBox(b, title)
+			b.Body(func() { label(c, title, 12.5, color).Weight(weight).NoWrap() })
+			if hit.Clicked && !a.ImportBusy && !a.ImportDone {
+				a.ImportKind = "vod"
+				if title == "直播列表" {
+					a.ImportKind = "live"
+				}
+				a.Address, a.ImportStatus, a.focusDialog = "", "", true
+				c.Invalidate()
+			}
+		}
+	})
+}
+
+func (a *App) importProgress(c *ui.Context) {
+	steps := [][2]string{{"下载配置文件", "86 KB"}, {"解析站点", "38 个站点"}, {"并发测速", "32 / 38 可用"}, {"汇集首页推荐", "完成"}}
+	if a.ImportKind == "live" {
+		steps = [][2]string{{"下载频道列表", "1.2 MB"}, {"解析分组与频道", "126 个频道"}, {"检测频道可用性", "120 / 126 可用"}, {"匹配节目单", "XMLTV 已匹配"}}
+	}
+	ui.Column(c, func() {
+		for index, step := range steps {
+			ui.Row(c, func() {
+				icon := ui.Div(c, layout.Size(22, 22), layout.Center()).Radius(11).Border(2, a.p.border)
+				color := a.p.subtle
+				switch {
+				case a.ImportDone:
+					color = a.p.text
+					icon.Bg(hex(0x2fbf86)).Border(2, hex(0x2fbf86)).
+						Body(func() { ui.Icon(c, lucide.Check).Size(13).Color(white) })
+				case index == 0:
+					color = a.p.text
+					icon.Body(func() { ui.Icon(c, lucide.LoaderCircle).Size(20).Color(a.p.accent) })
+				}
+				label(c, step[0], 13, color).NoWrap()
+				ui.Spacer(c)
+				if a.ImportDone && a.Preview {
+					label(c, step[1], 12, a.p.subtle).NoWrap()
+				}
+			}, layout.H(22), layout.Gap(12), layout.Middle())
+		}
+	}, layout.Gap(14), layout.Padding(geom.Insets{Top: 6, Bottom: 4}))
 }
 
 func (a *App) importStart(c *ui.Context) {
@@ -202,7 +258,16 @@ func detectLink(raw string) (string, *url.URL) {
 
 func (a *App) linkDialog(c *ui.Context) {
 	a.dialogHeading(c, lucide.Link, "打开链接", "视频直链、m3u8，或网盘分享链接")
-	submitted := a.field(c, "链接", "粘贴链接，例如 https://…/index.m3u8", &a.Link, true)
+	submitted := false
+	ui.Column(c, func() {
+		label(c, "链接", 12, a.p.muted).LineHeight(17)
+		in := ui.Input(c, &a.Link).Placeholder("粘贴链接，例如 https://…/index.m3u8").A11yLabel("链接").Layout(layout.H(40))
+		if a.focusDialog {
+			in.Focus()
+			a.focusDialog = false
+		}
+		submitted = in.Submitted()
+	}, layout.Gap(7))
 	kind, address := detectLink(a.Link)
 	message := "等待粘贴链接"
 	if kind != "" {
@@ -210,9 +275,27 @@ func (a *App) linkDialog(c *ui.Context) {
 	} else if a.Link != "" {
 		message = "请输入有效的 HTTP 或 HTTPS 链接"
 	}
-	a.pill(c, message, kind != "")
-	ui.Gap(c, 12)
-	if a.action(c, "高级 · 自定义请求头", lucide.ChevronRight, false) {
+	color, background, ic := a.p.subtle, a.p.field, lucide.Info
+	if kind != "" {
+		color, background, ic = hex(0x2fbf86), opacity(hex(0x2fbf86), 38), lucide.Check
+	}
+	ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.PadVH(3, 10), layout.Middle(), layout.Gap(6),
+		layout.Margin(geom.Insets{Top: 9, Bottom: 14})).Radius(12).Bg(background).Body(func() {
+		ui.Icon(c, ic).Size(14).Color(color)
+		label(c, message, 12, color).NoWrap()
+	})
+	advanced := ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.H(18), layout.Middle(), layout.Gap(4),
+		layout.Margin(geom.Insets{Bottom: 12}))
+	hit := buttonBox(advanced, "高级：自定义请求头")
+	advanced.Body(func() {
+		icon := lucide.ChevronRight
+		if a.Advanced {
+			icon = lucide.ChevronDown
+		}
+		ui.Icon(c, icon).Size(14).Color(a.p.muted)
+		label(c, "高级：自定义请求头", 12, a.p.muted).NoWrap()
+	})
+	if hit.Clicked {
 		a.Advanced = !a.Advanced
 		c.Invalidate()
 	}
@@ -616,40 +699,71 @@ func (a *App) results(c *ui.Context) {
 
 func (a *App) notificationPanel(c *ui.Context) {
 	panel := ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenTopRight, Margin: 54, ShiftX: -66}, func() {
-		ui.Div(c, layout.W(368), layout.PadVH(14, 16), layout.Gap(12)).Bg(a.p.panel).Radius(16).Border(1, a.p.border).Body(func() {
+		b := ui.Div(c, layout.W(368), layout.Pad(1)).Bg(a.p.panel).Radius(16).Border(1, a.p.border).
+			Shadow([]paint.Shadow{{Y: 20, Blur: 60, Color: opacity(black, 115)}})
+		motion := c.AnimFrom(b.ID(), "enter", 0, 1, veilTransition)
+		b.Transform(geom.Translate(0, -6*(1-motion))).Opacity(motion).Body(func() {
 			ui.Row(c, func() {
 				heading(c, "通知", 14, a.p.text)
 				ui.Spacer(c)
-				if a.Preview && a.Unread && a.action(c, "全部已读", nil, false) {
+				if a.Unread && a.textButton(c, "全部标为已读", nil, 20, theme.Color{}, a.p.subtle) {
 					a.Unread = false
 					c.Invalidate()
 				}
-			}, layout.Middle())
+			}, layout.Middle(), layout.Padding(geom.Insets{Top: 14, Left: 16, Right: 5, Bottom: 8}))
 			if !a.Preview {
-				label(c, "暂无通知", 13, a.p.subtle)
-			}
-			if a.Preview {
-				for i, m := range a.Recommended[:min(4, len(a.Recommended))] {
-					row := ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.Gap(12))
+				label(c, "暂无通知", 13, a.p.subtle).Layout(layout.Margin(geom.Insets{Top: 8, Left: 16, Bottom: 14}))
+			} else {
+				for i, item := range []struct {
+					movie, message, updated string
+					episode                 int
+				}{
+					{"长安夜行录", "更新了第 29、30 集", "10 分钟前", 27},
+					{"少年漫游记", "更新了第 21 集", "1 小时前", 19},
+					{"第七号码头", "更新了第 19 集", "昨天 22:00", 17},
+					{"江湖小厨", "第 10 期周六 20:00 更新", "昨天", 8},
+					{"应用更新", "影匣 0.1.1 已下载，重启后完成更新", "2 天前", 0},
+				} {
+					matches := a.matches(item.movie)
+					row := ui.Div(c, layout.Dir(layout.Row), layout.Gap(12), layout.PadVH(10, 16))
+					hit := buttonBox(row, item.movie)
+					if hit.Hovered {
+						row.Bg(a.p.hover)
+					}
 					row.Body(func() {
-						a.art(c, m, true, false, layout.Size(80, 45))
-						ui.Column(c, func() {
-							heading(c, m.Title, 13, a.p.text)
-							label(c, fmt.Sprintf("更新了第 %d 集", 29-i), 12, a.p.muted)
-							label(c, "今天", 11, a.p.subtle)
-						}, layout.Fill())
-						if a.Unread && i < 3 {
-							ui.Div(c, layout.Size(7, 7)).Radius(4).Bg(a.p.accent)
+						if len(matches) > 0 {
+							a.art(c, matches[0], true, false, layout.Size(80, 45), layout.Shrink(0))
+						} else {
+							ui.Div(c, layout.Size(80, 45), layout.Center(), layout.Shrink(0)).Radius(7).
+								Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 7, a.p.accent, a.p.glow) }).
+								Body(func() { ui.Icon(c, lucide.Download).Size(18).Color(white) })
 						}
+						ui.Column(c, func() {
+							label(c, item.movie, 13, a.p.text).LineHeight(18).Weight(text.Semibold)
+							label(c, item.message, 12, a.p.muted).LineHeight(17).Layout(layout.Margin(geom.Insets{Top: 3}))
+							label(c, item.updated, 11, a.p.subtle).LineHeight(15).Layout(layout.Margin(geom.Insets{Top: 4}))
+						}, layout.Fill())
 					})
-					if row.Clicked() {
+					if a.Unread && i < 3 {
+						row.PaintOver(func(l *paint.List, r geom.Rect) {
+							l.Fill(geom.R(r.Right()-23, r.Y+16, 7, 7), geom.Rad(3.5), a.p.accent)
+						})
+					}
+					if hit.Clicked {
 						a.Notifications = false
-						a.OpenMovie(m)
+						if len(matches) > 0 {
+							a.OpenMovie(matches[0])
+							a.Player.episode = item.episode
+							a.Player.clamp()
+						} else {
+							a.Message("将在下次启动时完成更新")
+						}
 						c.Invalidate()
 					}
 				}
 			}
-			if a.action(c, "查看追剧", nil, false) {
+			ui.Div(c, layout.H(1)).Bg(a.p.line)
+			if a.textButton(c, "查看全部追剧", nil, 39, theme.Color{}, a.p.muted) {
 				a.Navigate("follow")
 				a.Notifications = false
 				c.Invalidate()

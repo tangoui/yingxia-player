@@ -107,12 +107,14 @@ type App struct {
 	Player                                                      *playerState
 
 	previewArt                      func(Movie, bool, bool) image.Image
+	settingsJump, keyword           string
+	settingsScrolled                bool
 	p                               palette
 	navBack, navForward             []string
 	filter                          map[string]string
 	focusSearch, focusDialog        bool
 	hero                            int
-	heroAt                          time.Time
+	heroAt, heroPausedAt            time.Time
 	liveChannel, liveGroup, liveDay int
 	liveQuery                       string
 	liveStars                       map[int]bool
@@ -172,7 +174,14 @@ func (a *App) Navigate(page string) {
 
 func (a *App) show(page string) {
 	a.Page, a.Notifications, a.hero = page, false, 0
-	a.heroAt = time.Time{}
+	if page == "settings" {
+		a.settingsJump = ""
+		if a.Settings != "general" {
+			a.settingsJump = a.Settings
+		}
+		a.settingsScrolled = false
+	}
+	a.heroAt, a.heroPausedAt = time.Time{}, time.Time{}
 	clear(a.filter)
 	if a.Actions.Channel != nil {
 		a.Actions.Channel(page)
@@ -252,6 +261,10 @@ func (a *App) Draw(c *ui.Context) {
 				ui.Column(c, func() {
 					a.top(c)
 					ui.Key(c, a.Page, func() {
+						if a.Page == "settings" {
+							a.settings(c)
+							return
+						}
 						ui.Scroll(c, func() {
 							page := ui.Div(c, layout.Padding(geom.Insets{Top: 4, Left: pageInset, Right: pageInset, Bottom: 40}))
 							motion := c.AnimFrom(page.ID(), "open", 0, 1, pageTransition)
@@ -317,7 +330,11 @@ func heading(c *ui.Context, s string, size float32, col theme.Color) *ui.Label {
 }
 
 func gradient(l *paint.List, r geom.Rect, radius float32, from, to theme.Color) {
-	l.LinearStops(r, geom.Rad(radius), geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Bottom()),
+	// A 135-degree CSS gradient projects both opposing corners onto a
+	// 45-degree line through the center, including for a wide rectangle.
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	extent := (r.W + r.H) / 4
+	l.LinearStops(r, geom.Rad(radius), geom.Pt(cx-extent, cy-extent), geom.Pt(cx+extent, cy+extent),
 		paint.Stop{Offset: 0, Color: from}, paint.Stop{Offset: 1, Color: to})
 }
 
@@ -409,7 +426,7 @@ func (a *App) styledAction(c *ui.Context, s string, ic *icon.Icon, kind actionKi
 	scale = c.Anim(box.ID(), "press", scale, 120*time.Millisecond)
 	box.Scale(scale)
 	if disabled {
-		box.Opacity(.55)
+		box.Opacity(.6)
 	}
 	box.Body(func() {
 		if ic != nil {
@@ -505,7 +522,13 @@ func windowLights(c *ui.Context) {
 }
 
 func (a *App) top(c *ui.Context) {
-	ui.Row(c, func() {
+	bar := ui.Div(c, layout.Dir(layout.Row), layout.H(topHeight), layout.PadVH(0, pageInset), layout.Middle(), layout.Gap(8), layout.Shrink(0))
+	if a.Page == "settings" && a.settingsScrolled {
+		bar.Paint(func(l *paint.List, r geom.Rect) {
+			l.Fill(geom.R(r.X, r.Bottom()-1, r.W, 1), geom.Radii{}, a.p.line)
+		})
+	}
+	bar.Body(func() {
 		ui.Row(c, func() {
 			if a.iconButton(c, lucide.ArrowLeft, "上一页", 30, a.p.muted) {
 				a.move(true)
@@ -562,7 +585,7 @@ func (a *App) top(c *ui.Context) {
 			a.openModal("import")
 			c.Invalidate()
 		}
-	}, layout.H(topHeight), layout.PadVH(0, pageInset), layout.Middle(), layout.Gap(8), layout.Shrink(0))
+	})
 }
 
 func (a *App) keyCap(c *ui.Context, key string) {
@@ -573,7 +596,7 @@ func (a *App) keyCap(c *ui.Context, key string) {
 
 func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
 	ui.Row(c, func() {
-		heading(c, title, 24, a.p.text).Weight(text.Weight(800)).LineHeight(35).NoWrap()
+		heading(c, title, 24, a.p.text).Weight(text.Weight(800)).LineHeight(33).NoWrap()
 		if sub != "" {
 			label(c, sub, 13, a.p.subtle).Ellipsis().Layout(layout.Shrink(1))
 		}
@@ -581,7 +604,7 @@ func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
 		if tools != nil {
 			tools()
 		}
-	}, layout.Middle(), layout.Gap(12), layout.Padding(geom.Insets{Top: 8, Bottom: 6}))
+	}, layout.Middle(), layout.Gap(12), layout.Padding(geom.Insets{Top: 8}))
 }
 
 func (a *App) empty(c *ui.Context, message string) {
@@ -600,8 +623,6 @@ func (a *App) renderPage(c *ui.Context) {
 		a.sources(c)
 	case "local":
 		a.local(c)
-	case "settings":
-		a.settings(c)
 	case "welcome":
 		a.welcome(c)
 	case "results":

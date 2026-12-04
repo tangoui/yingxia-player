@@ -98,8 +98,17 @@ func (a *App) home(c *ui.Context) {
 	a.heroView(c, featured[:min(6, len(featured))])
 	if len(a.State.History) > 0 {
 		var continued []Movie
-		for _, e := range a.State.History {
-			continued = append(continued, a.movieForEntry(e))
+		for index, e := range a.State.History {
+			movie := a.movieForEntry(e)
+			if a.Preview && index < 4 {
+				position := []string{"31:04", "7:40", "1:43:12", "9:30"}[index]
+				movie.Notes = fmt.Sprintf("第 %d 集 · 看到 %s", e.Episode, position)
+				movie.Description = fmt.Sprintf("更新至第 %d 集", lenRoutesEpisodes(movie))
+				if movie.Category == "电影" {
+					movie.Notes, movie.Description = "看到 "+position, "剩余 24 分钟"
+				}
+			}
+			continued = append(continued, movie)
 		}
 		if a.Preview {
 			continued = continued[:min(4, len(continued))]
@@ -121,6 +130,13 @@ func (a *App) home(c *ui.Context) {
 		a.rail(c, "片源推荐", "", a.Recommended, false, "")
 		a.rail(c, "最近更新", "", a.Latest, false, "")
 	}
+}
+
+func lenRoutesEpisodes(movie Movie) int {
+	if len(movie.Routes) > 0 {
+		return len(movie.Routes[0].Episodes)
+	}
+	return 0
 }
 
 func (a *App) ranking(c *ui.Context) {
@@ -175,17 +191,24 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 	}
 	m := movies[a.hero]
 	hero := ui.Div(c, layout.H(360), layout.Dir(layout.Stack)).Radius(16).Clip()
-	if hero.Hovered() {
-		a.heroAt = c.Now().Add(heroPeriod)
-	} else if !c.Now().Before(a.heroAt) {
+	hover := hero.Hovered()
+	if hover && a.heroPausedAt.IsZero() {
+		a.heroPausedAt = c.Now()
+	} else if !hover && !a.heroPausedAt.IsZero() {
+		a.heroAt = a.heroAt.Add(c.Now().Sub(a.heroPausedAt))
+		a.heroPausedAt = time.Time{}
+	}
+	if !hover && !c.Now().Before(a.heroAt) {
 		a.hero = (a.hero + 1) % len(movies)
 		a.heroAt = c.Now().Add(heroPeriod)
 		m = movies[a.hero]
 	}
-	c.WakeAt(a.heroAt)
-	textRight := float32(40)
+	if !hover {
+		c.WakeAt(a.heroAt)
+	}
+	infoWidth := min(440, c.Size().W-sideWidth-2*pageInset-80)
 	if c.Size().W >= 880 {
-		textRight = 270
+		infoWidth = min(440, c.Size().W-sideWidth-2*pageInset-270)
 	}
 	hero.Body(func() {
 		ui.Key(c, m.Key, func() {
@@ -232,7 +255,7 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 					c.Invalidate()
 				}
 			}, layout.Gap(10))
-		}, layout.Abs(40, layout.Unset, textRight, 44), layout.MaxW(440))
+		}, layout.Abs(40, layout.Unset, layout.Unset, 44), layout.W(infoWidth))
 		if c.Size().W >= 880 {
 			ui.Div(c, layout.Abs(layout.Unset, 0, 0, 0), layout.W(250)).Paint(func(l *paint.List, r geom.Rect) {
 				l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.Right(), r.Y),
@@ -278,11 +301,15 @@ func (a *App) heroView(c *ui.Context, movies []Movie) {
 				}
 				indicator := ui.Div(c, layout.Size(w, 3)).Radius(2).Bg(opacity(white, 64))
 				if active {
-					progress := min(1, max(0, 1-float32(a.heroAt.Sub(c.Now()))/float32(heroPeriod)))
+					now := c.Now()
+					if hover {
+						now = a.heroPausedAt
+					}
+					progress := min(1, max(0, 1-float32(a.heroAt.Sub(now))/float32(heroPeriod)))
 					indicator.Paint(func(l *paint.List, r geom.Rect) {
 						l.Fill(geom.R(r.X, r.Y, progress*r.W, r.H), geom.Rad(2), a.p.accent)
 					})
-					if !hero.Hovered() && !c.ReduceMotion() {
+					if !hover && !c.ReduceMotion() && !a.Preview {
 						c.WakeAt(c.Now().Add(time.Second / 30))
 					}
 				}
@@ -300,9 +327,15 @@ func (a *App) rail(c *ui.Context, title, sub string, movies []Movie, wide bool, 
 		return
 	}
 	a.section(c, title, sub, func() {
-		if more != "" && a.action(c, "更多", lucide.ChevronRight, false) {
-			a.Navigate(more)
-			c.Invalidate()
+		if more != "" {
+			caption := "更多"
+			if more == "history" {
+				caption = "全部记录"
+			}
+			if a.textButton(c, caption, lucide.ChevronRight, 25, theme.Color{}, a.p.muted) {
+				a.Navigate(more)
+				c.Invalidate()
+			}
 		}
 	})
 	ui.Key(c, title, func() {
@@ -312,7 +345,7 @@ func (a *App) rail(c *ui.Context, title, sub string, movies []Movie, wide bool, 
 					a.card(c, m, wide, 0)
 				}
 			}, layout.Gap(16), layout.Padding(geom.Insets{Bottom: 8}))
-		}, layout.H(map[bool]float32{true: 204, false: 260}[wide]))
+		}, layout.H(map[bool]float32{true: 200.75, false: 260}[wide]))
 	})
 }
 
@@ -352,7 +385,7 @@ func (a *App) channel(c *ui.Context) {
 			}
 		}
 	}
-	ui.Div(c, layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 5})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
+	ui.Div(c, layout.PadVH(13, 17), layout.Margin(geom.Insets{Top: 8})).Radius(14).Border(1, a.p.line).Bg(a.p.panel).Body(func() {
 		a.filterRow(c, "类型", tags)
 		a.filterRow(c, "地区", []string{"全部", "内地", "美国", "韩国", "日本", "英国", "台湾"})
 		a.filterRow(c, "年份", []string{"全部", "2026", "2025", "2024", "更早"})
@@ -483,12 +516,28 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 			pic.Body(func() {
 				img := ui.Div(c, fillBounds(), layout.Dir(layout.Stack))
 				img.Scale(c.Anim(img.ID(), "zoom", zoom, 500*time.Millisecond)).Body(func() { a.art(c, m, wide, true, fillBounds()) })
-				if m.Score >= 9 && !wide && m.Category != "本地" {
-					ui.Div(c, layout.Abs(6, 6, layout.Unset, layout.Unset), layout.H(19), layout.PadVH(0, 6), layout.Center()).
-						Radius(5).Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 5, hex(0xff5a36), hex(0xff9a3c)) }).
-						Body(func() { heading(c, "爆款", 10.5, white).NoWrap() })
+				badge := ""
+				from, to := hex(0xff5a36), hex(0xff9a3c)
+				switch {
+				case m.Score >= 9:
+					badge = "爆款"
+				case a.Preview && strings.HasPrefix(m.Key, "preview:") && strings.Contains(m.Notes, "更新"):
+					id, _ := strconv.Atoi(strings.TrimPrefix(m.Key, "preview:"))
+					before, after, ok := strings.Cut(m.Notes, "/")
+					if ok && id%3 == 0 && strings.TrimPrefix(strings.TrimSpace(before), "更新至 ") != strings.TrimSuffix(strings.TrimSpace(after), " 集") {
+						badge, from, to = "今日更新", hex(0x19b37a), hex(0x3fd69b)
+					}
 				}
-				if m.Notes != "" {
+				if badge != "" && !wide && m.Category != "本地" {
+					ui.Div(c, layout.Abs(6, 6, layout.Unset, layout.Unset), layout.H(19), layout.PadVH(0, 6), layout.Center()).
+						Radius(5).Paint(func(l *paint.List, r geom.Rect) { gradient(l, r, 5, from, to) }).
+						Body(func() { heading(c, badge, 10.5, white).NoWrap() })
+				}
+				if m.Notes != "" && wide {
+					ui.Div(c, layout.Abs(10, layout.Unset, layout.Unset, 10), layout.H(44)).Radius(9).Bg(opacity(white, 15)).Body(func() {
+						label(c, m.Notes, 11.5, white).Stroke(.7, opacity(black, 161)).Ellipsis()
+					})
+				} else if m.Notes != "" {
 					ui.Div(c, layout.Abs(0, layout.Unset, 0, 0), layout.Padding(geom.Insets{Top: 22, Right: 8, Bottom: 7, Left: 8})).Paint(func(l *paint.List, r geom.Rect) {
 						l.LinearStops(r, geom.Radii{}, geom.Pt(r.X, r.Y), geom.Pt(r.X, r.Bottom()),
 							paint.Stop{Offset: 0, Color: opacity(black, 0)}, paint.Stop{Offset: 1, Color: opacity(black, 191)})
@@ -516,7 +565,7 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 			}
 			label(c, m.Title, 13.5, col).Weight(text.Semibold).Ellipsis().Layout(layout.Margin(geom.Insets{Top: 9, Bottom: 3}))
 			desc := m.Description
-			if wide || desc == "" {
+			if desc == "" || wide && !a.Preview {
 				desc = movieMeta(m)
 			}
 			label(c, desc, 11.5, a.p.subtle).Ellipsis()

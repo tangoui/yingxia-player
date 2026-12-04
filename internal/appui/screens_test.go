@@ -117,6 +117,9 @@ func TestHeadlessPages(t *testing.T) {
 				a.Page = "settings"
 				a.Settings = map[string]string{"settings": "general", "settings-dm": "dm", "settings-keys": "keys", "settings-about": "about",
 					"settings-play": "play", "settings-subtitle": "subt", "settings-network": "net", "settings-storage": "store"}[name]
+				if name != "settings" {
+					a.settingsJump = a.Settings
+				}
 			case "tv", "film", "card-hover", "variety", "anime", "documentary", "short":
 				a.Page = map[string]string{"tv": "剧集", "film": "电影", "card-hover": "电影", "variety": "综艺", "anime": "动漫", "documentary": "纪录片", "short": "短剧"}[name]
 			case "local-player", "local-info":
@@ -176,6 +179,11 @@ func TestHeadlessPages(t *testing.T) {
 			}
 			d := ui.NewDriver(a.Draw, ui.DriverOptions{Width: float32(width), Height: float32(height), Scale: float32(scale), Theme: TangoTheme(a.State.Preferences.Theme == "light", a.State.Preferences.Accent)})
 			img := d.Frame()
+			if a.Page == "settings" {
+				img = d.Frame()
+				img = d.Frame()
+				img = d.Frame()
+			}
 			pointer := map[string]geom.Point{"mini": geom.Pt(1200, 770), "card-hover": geom.Pt(305, 360), "nav-hover": geom.Pt(106, 210)}
 			if at, ok := pointer[name]; ok {
 				d.Move(at)
