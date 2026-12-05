@@ -1,6 +1,7 @@
 package appui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,13 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 		req.Local, req.Live = p.movie.Category == "本地", p.movie.Category == "直播"
 		req.Subtitles = a.option("自动加载同名字幕", "true") == "true"
 		req.CaptionBoxes = a.option("样式", "描边") == "底框"
+		req.OpenNoticeAfter = playbackNoticeAfter(a.option("起播超时", "30 秒"))
+		switch a.option("硬件解码", "自动") {
+		case "开启":
+			req.Hardware = video.HardwareOn
+		case "关闭":
+			req.Hardware = video.HardwareOff
+		}
 		if req.Position > 0 {
 			req.Entry.Duration = a.playbackHistory(req.Entry.Key).Duration
 		}
@@ -51,8 +59,9 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 			p.loadAudioTags(req.Address)
 		}
 		engine.Open(c.Now(), req)
-		p.deadline = c.Now().Add(playback.OpenTimeout)
+		p.deadline = c.Now().Add(req.OpenNoticeAfter)
 	}
+	engine.SetKeepAwake(a.option("播放时阻止系统睡眠", "true") == "true")
 	var skip store.Skip
 	if a.option("跳过片头片尾", "true") == "true" {
 		skip = a.State.Skip[p.movie.Key]
@@ -63,7 +72,9 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 	a.syncAudio(c, p)
 	switch state.Phase {
 	case video.Loading:
-		c.WakeAt(p.deadline)
+		if c.Now().Before(p.deadline) {
+			c.WakeAt(p.deadline)
+		}
 	case video.Ready:
 		if !p.ready {
 			p.ready = true
@@ -71,8 +82,12 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 				a.runPlaybackCommand(engine.SetSubtitles(a.option("字幕语言", "") != "关闭字幕"))
 			}
 		}
-		if state.Width == 0 && !p.audioOnly() && c.Now().Before(p.deadline) {
-			c.WakeAt(minTime(p.deadline, c.Now().Add(time.Second)))
+		if state.Width == 0 && !p.audioOnly() {
+			next := c.Now().Add(time.Second)
+			if c.Now().Before(p.deadline) {
+				next = minTime(p.deadline, next)
+			}
+			c.WakeAt(next)
 		}
 		if !p.seekPressed {
 			p.position = state.Position.Seconds()
@@ -103,6 +118,16 @@ func (a *App) savePlayback(now time.Time, force bool) {
 	if engine := a.engine(); engine != nil {
 		if entry := engine.Checkpoint(now, force); entry != nil {
 			a.Update(func(s *store.State) {
+				if !a.rememberProgress() {
+					entry.Position = 0
+					for _, previous := range s.History {
+						if previous.Key == entry.Key && previous.Episode == entry.Episode && previous.EpisodeName == entry.EpisodeName {
+							entry.Position = previous.Position
+							entry.Duration = previous.Duration
+							break
+						}
+					}
+				}
 				s.History = slices.DeleteFunc(s.History, func(e store.Entry) bool { return e.Key == entry.Key })
 				s.History = append([]store.Entry{*entry}, s.History...)
 			})
@@ -120,7 +145,25 @@ func (a *App) resetPlayback(p *playerState) {
 
 func (a *App) reloadPlayback(p *playerState) {
 	a.savePlayback(time.Now(), true)
+	a.engine().Close()
 	a.resetPlayback(p)
+}
+
+func (a *App) rememberProgress() bool {
+	return a.option("记住播放进度", "true") == "true"
+}
+
+func playbackNoticeAfter(value string) time.Duration {
+	switch value {
+	case "15 秒":
+		return 15 * time.Second
+	case "60 秒":
+		return 60 * time.Second
+	case "不提示":
+		return -1
+	default:
+		return playback.OpenTimeout
+	}
 }
 
 func playbackSpeed(value string) float64 {
@@ -207,7 +250,7 @@ type timedComment struct {
 
 func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, mini bool) {
 	state := p.playbackState
-	if !p.failed && (a.DetailBusy || state.Phase == video.Loading || state.Buffering) {
+	if !p.failed && state.StartupNotice == 0 && (a.DetailBusy || state.Phase == video.Loading || state.Buffering) {
 		message := "正在打开视频…"
 		if p.audioOnly() {
 			message = "正在打开音频…"
@@ -260,4 +303,8 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 		label(c, comment.text, fontSize, danmakuColors[comment.color]).Weight(text.Semibold).
 			Shadows(danmakuShadows(opacity(black, 204))...).Layout(layout.Abs(x, y+float32(i%4)*(fontSize+4), layout.Unset, layout.Unset))
 	}
+}
+
+func startupNoticeMessage(timeout time.Duration) string {
+	return fmt.Sprintf("已等待 %d 秒，仍未开始播放。可以重试或切换线路。", int(timeout.Seconds()))
 }

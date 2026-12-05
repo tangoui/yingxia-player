@@ -69,7 +69,7 @@ func (a *App) OpenMovie(m Movie) {
 		danmaku: a.option("进入播放时显示弹幕", "false") == "true"}
 	a.DetailStatus = ""
 	a.Player.openAudioPlaylist()
-	if a.engine() != nil {
+	if a.engine() != nil && a.rememberProgress() && m.Category != "直播" {
 		entry := a.playbackHistory(m.Key)
 		if len(a.Player.localAudio) > 0 {
 			a.Player.restoreAudio(entry)
@@ -260,7 +260,9 @@ func (a *App) selectEpisode(index int) {
 	if len(p.localAudio) > 0 {
 		track := p.localAudio[index]
 		p.movie = LocalMovie(track.Address, track.Name)
-		p.restoreAudio(a.playbackHistory(p.movie.Key))
+		if a.rememberProgress() {
+			p.restoreAudio(a.playbackHistory(p.movie.Key))
+		}
 	}
 }
 
@@ -374,7 +376,7 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 			c.WakeAt(p.clickAt)
 		}
 	}
-	showControls := p.failed || !p.playing || p.menu != "" || c.Now().Before(p.lastMotion.Add(controlsIdle))
+	showControls := p.failed || p.playbackState.StartupNotice != 0 || !p.playing || p.menu != "" || c.Now().Before(p.lastMotion.Add(controlsIdle))
 	target := float32(0)
 	if showControls {
 		target = 1
@@ -413,7 +415,7 @@ func (a *App) stage(c *ui.Context, p *playerState) {
 						Layout(layout.Abs(20+float32(i)*115, 62+float32(i)*34, layout.Unset, layout.Unset))
 				}
 			}
-			if p.failed {
+			if p.failed || p.playbackState.StartupNotice != 0 {
 				a.failure(c, p)
 			}
 			if controlsOpacity > 0 {
@@ -1668,7 +1670,7 @@ func (a *App) mini(c *ui.Context, p *playerState) {
 			}
 			if a.engine() != nil {
 				a.playbackOverlay(c, p, 0, true)
-				if p.failed {
+				if p.failed || p.playbackState.StartupNotice != 0 {
 					a.failure(c, p)
 				}
 			}
@@ -1734,6 +1736,9 @@ func (a *App) failure(c *ui.Context, p *playerState) {
 			title = p.movie.Routes[p.route].Site + " 响应超时"
 		}
 		message := "已等待 30 秒仍没有画面，可能是线路失效或网络较慢"
+		if timeout := p.playbackState.StartupNotice; timeout != 0 {
+			message = startupNoticeMessage(timeout)
+		}
 		if p.playbackState.Err != nil {
 			title, message = "播放失败", p.playbackState.Err.Error()
 			if a.DetailStatus != "" && p.request().Address == "" {

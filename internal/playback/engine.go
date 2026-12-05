@@ -13,6 +13,7 @@ import (
 	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango"
+	"github.com/tangoui/tango/sys/power"
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/theme"
@@ -30,6 +31,8 @@ type Request struct {
 	Speed, Volume                 float64
 	Live, Local, Subtitles, Muted bool
 	CaptionBoxes                  bool
+	Hardware                      video.HardwareDecoding
+	OpenNoticeAfter               time.Duration
 
 	Overlay     func()
 	Placeholder theme.Color
@@ -38,8 +41,9 @@ type Request struct {
 
 type Snapshot struct {
 	video.State
-	AudioOnly bool
-	Err       error
+	AudioOnly     bool
+	StartupNotice time.Duration
+	Err           error
 }
 
 type backend interface {
@@ -55,6 +59,7 @@ type backend interface {
 	SetSpeed(float64) error
 	SetVolume(float64) error
 	SetMuted(bool) error
+	SetHardwareDecoding(video.HardwareDecoding) error
 }
 
 // Engine is used on the Tango UI thread. The application invalidates its
@@ -76,6 +81,9 @@ type Engine struct {
 	savedPosition, savedDuration   time.Duration
 	captions                       []caption
 	showCaptions                   bool
+	inhibitSleep                   func(audioOnly bool) func()
+	releaseSleep                   func()
+	keepAwake, sleepAttempted      bool
 }
 
 func New(app *tango.App, invalidate func()) *Engine {
@@ -84,10 +92,24 @@ func New(app *tango.App, invalidate func()) *Engine {
 			event(e)
 			invalidate()
 		}})
+	}, inhibitSleep: func(audioOnly bool) func() {
+		acquire := power.KeepDisplayOn
+		if audioOnly {
+			acquire = power.KeepAwake
+		}
+		block, err := acquire(app, "Yingxia media playback")
+		if err != nil {
+			return nil
+		}
+		return block.Release
 	}}
 }
 
 func (e *Engine) Open(now time.Time, req Request) {
+	e.syncSleep(false)
+	if req.OpenNoticeAfter == 0 {
+		req.OpenNoticeAfter = OpenTimeout
+	}
 	// The overlay is valid only during Draw and belongs to that frame.
 	req.Overlay = nil
 	e.request, e.started, e.lastSave = req, now, time.Time{}
@@ -143,6 +165,10 @@ func (e *Engine) Open(now time.Time, req Request) {
 			}
 		}
 	}
+	if err := e.player.SetHardwareDecoding(req.Hardware); err != nil {
+		e.fail(err)
+		return
+	}
 	if err := e.player.Open(req.Address, opts); err != nil {
 		e.fail(err)
 		return
@@ -192,10 +218,6 @@ func (e *Engine) Poll(now time.Time, skip store.Skip) Snapshot {
 		e.detectAudio(now, state)
 		e.seenMedia = e.seenMedia || e.audioOnly || state.Width > 0 && state.Height > 0
 	}
-	if !e.seenMedia && state.Phase != video.Ended && !now.Before(e.started.Add(OpenTimeout)) {
-		e.fail(fmt.Errorf("已等待 30 秒仍无法播放媒体"))
-		return e.Poll(now, skip)
-	}
 	if state.Phase == video.Ready && !e.request.Live && !e.audioOnly && !e.ended {
 		intro, outro := time.Duration(skip.Intro)*time.Second, time.Duration(skip.Outro)*time.Second
 		if !e.skippedIntro && !state.Buffering && state.Duration > 0 && state.Position >= seconds(e.request.Position) {
@@ -212,7 +234,34 @@ func (e *Engine) Poll(now time.Time, skip store.Skip) Snapshot {
 	if e.ended {
 		state.Phase, state.Paused, state.Buffering = video.Ended, true, false
 	}
-	return Snapshot{State: state, AudioOnly: e.audioOnly}
+	e.syncSleep(e.keepAwake && e.seenMedia && state.Phase == video.Ready && !state.Paused)
+	var notice time.Duration
+	if !e.seenMedia && state.Phase != video.Ended && e.request.OpenNoticeAfter > 0 && !now.Before(e.started.Add(e.request.OpenNoticeAfter)) {
+		notice = e.request.OpenNoticeAfter
+	}
+	return Snapshot{State: state, AudioOnly: e.audioOnly, StartupNotice: notice}
+}
+
+func (e *Engine) SetKeepAwake(enabled bool) {
+	e.keepAwake = enabled
+	if !enabled {
+		e.syncSleep(false)
+	}
+}
+
+func (e *Engine) syncSleep(active bool) {
+	if !active {
+		if e.releaseSleep != nil {
+			e.releaseSleep()
+			e.releaseSleep = nil
+		}
+		e.sleepAttempted = false
+		return
+	}
+	if !e.sleepAttempted && e.inhibitSleep != nil {
+		e.sleepAttempted = true
+		e.releaseSleep = e.inhibitSleep(e.audioOnly)
+	}
 }
 
 func (e *Engine) observe() video.State {
@@ -259,7 +308,11 @@ func (e *Engine) SetPaused(paused bool) error {
 		return nil
 	}
 	if paused {
-		return e.player.Pause()
+		if err := e.player.Pause(); err != nil {
+			return err
+		}
+		e.syncSleep(false)
+		return nil
 	}
 	return e.player.Play()
 }
@@ -326,6 +379,7 @@ func (e *Engine) Screenshot(path string) error {
 }
 
 func (e *Engine) Close() {
+	e.syncSleep(false)
 	e.generation++
 	if e.player != nil {
 		_ = e.player.Close()

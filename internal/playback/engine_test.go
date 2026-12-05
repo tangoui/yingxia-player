@@ -19,6 +19,7 @@ type fakePlayer struct {
 	paused        bool
 	speed, volume float64
 	muted         bool
+	hardware      video.HardwareDecoding
 	tracks        []video.Track
 }
 
@@ -41,16 +42,20 @@ func (p *fakePlayer) Seek(d time.Duration, _ video.SeekMode) error {
 func (p *fakePlayer) SetSpeed(v float64) error  { p.speed = v; return nil }
 func (p *fakePlayer) SetVolume(v float64) error { p.volume = v; return nil }
 func (p *fakePlayer) SetMuted(v bool) error     { p.muted = v; return nil }
+func (p *fakePlayer) SetHardwareDecoding(v video.HardwareDecoding) error {
+	p.hardware = v
+	return nil
+}
 
 func TestPlaybackStateAndRouteSwitch(t *testing.T) {
 	p := new(fakePlayer)
 	e := &Engine{create: func(bool, func(video.Event)) (backend, error) { return p, nil }}
 	now := time.Now()
 	req := Request{Address: "first", Entry: store.Entry{Key: "show", Episode: 2}, Position: 18,
-		Headers: map[string]string{"user-agent": "Yingxia test", "referer": "https://example.com/"}, Volume: .65, Speed: 1.5, Muted: true}
+		Headers: map[string]string{"user-agent": "Yingxia test", "referer": "https://example.com/"}, Volume: .65, Speed: 1.5, Muted: true, Hardware: video.HardwareOff}
 	e.Open(now, req)
 	if p.options.Start != 18*time.Second || p.options.Headers.Get("Referer") != "https://example.com/" ||
-		p.options.Headers.Get("User-Agent") != "Yingxia test" || p.volume != 65 || p.speed != 1.5 || !p.muted {
+		p.options.Headers.Get("User-Agent") != "Yingxia test" || p.volume != 65 || p.speed != 1.5 || !p.muted || p.hardware != video.HardwareOff {
 		t.Fatalf("unexpected options %+v, player %+v", p.options, p)
 	}
 	p.state = video.State{Source: "first", Phase: video.Ready, Position: 31 * time.Second, Duration: 100 * time.Second,
@@ -109,12 +114,87 @@ func TestLoadFailureAndRetry(t *testing.T) {
 		t.Fatalf("creation error %+v", got)
 	}
 	e.Open(now, req)
-	if got := e.Poll(now.Add(OpenTimeout), store.Skip{}); got.Phase != video.Failed || got.Err == nil {
-		t.Fatalf("timeout %+v", got)
+	if got := e.Poll(now.Add(OpenTimeout), store.Skip{}); got.Phase != video.Loading || got.Err != nil {
+		t.Fatalf("startup notice stopped playback: %+v", got)
 	}
 	e.Open(now, req)
 	if got := e.Poll(now, store.Skip{}); got.Phase != video.Loading || got.Err != nil {
 		t.Fatalf("retry %+v", got)
+	}
+}
+
+func TestStartupNoticeIsSeparateFromFailure(t *testing.T) {
+	for _, timeout := range []time.Duration{15 * time.Second, 30 * time.Second, 60 * time.Second, -1} {
+		t.Run(timeout.String(), func(t *testing.T) {
+			p := new(fakePlayer)
+			e := &Engine{create: func(bool, func(video.Event)) (backend, error) { return p, nil }}
+			now := time.Now()
+			e.Open(now, Request{Address: "movie", Speed: 1, OpenNoticeAfter: timeout})
+			when := now.Add(timeout)
+			if timeout < 0 {
+				when = now.Add(time.Hour)
+			}
+			if got := e.Poll(when.Add(-time.Millisecond), store.Skip{}); got.StartupNotice != 0 {
+				t.Fatalf("early notice: %+v", got)
+			}
+			got := e.Poll(when, store.Skip{})
+			if got.StartupNotice != max(0, timeout) || got.Err != nil || e.player != p {
+				t.Fatalf("notice: %+v", got)
+			}
+			p.state = video.State{Source: "movie", Phase: video.Ready, Width: 640, Height: 360}
+			if got := e.Poll(when, store.Skip{}); got.StartupNotice != 0 || got.Phase != video.Ready {
+				t.Fatalf("late media: %+v", got)
+			}
+			p.state.Phase = video.Failed
+			if got := e.Poll(when, store.Skip{}); got.StartupNotice != 0 || got.Err == nil {
+				t.Fatalf("real player error: %+v", got)
+			}
+		})
+	}
+}
+
+func TestKeepAwakeFollowsPlayback(t *testing.T) {
+	p := new(fakePlayer)
+	acquired, released := 0, 0
+	e := &Engine{create: func(bool, func(video.Event)) (backend, error) { return p, nil },
+		inhibitSleep: func(bool) func() {
+			acquired++
+			return func() { released++ }
+		}}
+	now := time.Now()
+	e.Open(now, Request{Address: "movie", Speed: 1})
+	e.SetKeepAwake(true)
+	e.Poll(now, store.Skip{})
+	if acquired != 0 {
+		t.Fatal("loading acquired a sleep block")
+	}
+	p.state = video.State{Source: "movie", Phase: video.Ready, Width: 640, Height: 360}
+	e.Poll(now, store.Skip{})
+	e.Poll(now, store.Skip{})
+	if acquired != 1 || released != 0 {
+		t.Fatalf("ready: got %d acquisitions, %d releases", acquired, released)
+	}
+	if err := e.SetPaused(true); err != nil {
+		t.Fatal(err)
+	}
+	p.state.Paused = true
+	e.Poll(now, store.Skip{})
+	if acquired != 1 || released != 1 {
+		t.Fatalf("paused: got %d acquisitions, %d releases", acquired, released)
+	}
+	p.state.Paused = false
+	e.Poll(now, store.Skip{})
+	e.SetKeepAwake(false)
+	if acquired != 2 || released != 2 {
+		t.Fatalf("disabled: got %d acquisitions, %d releases", acquired, released)
+	}
+	e.SetKeepAwake(true)
+	e.Poll(now, store.Skip{})
+	p.state.Phase = video.Ended
+	e.Poll(now, store.Skip{})
+	e.Close()
+	if acquired != 3 || released != 3 {
+		t.Fatalf("ended and closed: got %d acquisitions, %d releases", acquired, released)
 	}
 }
 
