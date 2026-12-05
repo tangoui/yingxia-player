@@ -362,21 +362,9 @@ func gradient(l *paint.List, r geom.Rect, radius float32, from, to theme.Color) 
 }
 
 func (a *App) mark(c *ui.Context, size, radius float32) {
-	iconSize, shadowY, shadowBlur := float32(18), float32(6), float32(18)
-	if size == 84 {
-		iconSize, shadowY, shadowBlur = 44, 20, 50
-	} else if size > 30 {
-		iconSize = 34
-	}
-	ui.Div(c, layout.Size(size, size)).Radius(radius).
-		Shadow([]paint.Shadow{{Y: shadowY, Blur: shadowBlur, Color: opacity(a.p.accent, 115)}}).
-		Paint(func(l *paint.List, r geom.Rect) {
-			gradient(l, r, radius, a.p.accent, a.p.glow)
-			s := iconSize / 24
-			x, y := r.X+(r.W-iconSize)/2, r.Y+(r.H-iconSize)/2
-			l.Stroke(geom.R(x+3*s, y+5*s, 18*s, 14*s), geom.Rad(3.5*s), 2*s, white)
-			l.Path(paint.NewPath().MoveTo(x+10*s, y+9.2*s).LineTo(x+10*s, y+14.8*s).LineTo(x+14.8*s, y+12*s).Close(), white)
-		})
+	ui.Div(c, layout.Size(size, size)).Paint(func(l *paint.List, r geom.Rect) {
+		l.DrawImage(lightboxLogo, r, geom.Rad(radius))
+	})
 }
 
 type actionKind uint8

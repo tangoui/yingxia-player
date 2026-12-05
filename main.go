@@ -23,7 +23,7 @@ import (
 	"github.com/tangoui/tango/uihost"
 )
 
-const applicationID = "com.example.yingxia"
+const applicationID = "com.yingxia.desktop"
 
 func main() {
 	dataFile := flag.String("data", "", "path to Yingxia's local settings and history")
