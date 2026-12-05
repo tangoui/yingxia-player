@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"log"
+	"os"
 	"path/filepath"
 	"runtime"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/tangoui/tango/sys/clipboard"
 	"github.com/tangoui/tango/sys/dialog"
 	"github.com/tangoui/tango/sys/menu"
+	"github.com/tangoui/tango/sys/shell"
 	systemtheme "github.com/tangoui/tango/sys/theme"
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/uihost"
@@ -56,7 +58,18 @@ func main() {
 			log.Fatal(err)
 		}
 		view.Video = playback.New(app, runner.Invalidate)
+		view.DataDirectory, err = filepath.Abs(filepath.Dir(*dataFile))
+		if err != nil {
+			log.Fatal(err)
+		}
+		view.Actions.OpenData = func() error {
+			if err := os.MkdirAll(view.DataDirectory, 0700); err != nil {
+				return err
+			}
+			return shell.OpenPath(app, view.DataDirectory)
+		}
 		service := newCatalogue(view, runner.Post)
+		stopUpdates := installUpdates(view, runner.Post)
 		installLoginSettings(view, loginOptions(*dataFile, customData))
 		showWindow := installCloseBehavior(app, surface, view)
 		service.setupFollowing(app, showWindow)
@@ -69,6 +82,7 @@ func main() {
 			}
 		}
 		surface.OnClosed(func() {
+			stopUpdates()
 			view.ClosePlayer()
 			service.close()
 		})

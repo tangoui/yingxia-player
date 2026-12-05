@@ -152,9 +152,14 @@ func (a *App) option(key, fallback string) string {
 }
 
 func (a *App) SetOption(key, value string) {
-	if a.Update(func(s *store.State) { s.Preferences.Options[key] = value }) &&
-		key == "追剧更新通知" && a.Actions.Follow != nil {
+	if !a.Update(func(s *store.State) { s.Preferences.Options[key] = value }) {
+		return
+	}
+	if key == "追剧更新通知" && a.Actions.Follow != nil {
 		a.Actions.Follow()
+	}
+	if (key == "更新渠道" || key == "自动下载更新") && a.Actions.CheckUpdate != nil {
+		a.Actions.CheckUpdate(false)
 	}
 }
 
@@ -315,7 +320,11 @@ func (a *App) settingBody(c *ui.Context, page string) {
 	case "subt":
 		a.settingsPreview(c, false)
 		a.toggle(c, "自动加载同名字幕", "本地视频同目录下的 .srt / .ass 文件", true)
-		a.toggle(c, "在线匹配字幕", "没有字幕时按文件名在线搜索", false)
+		onlineStatus := "在线字幕服务尚未配置授权"
+		if a.Preview {
+			onlineStatus = "没有字幕时按文件名在线搜索"
+		}
+		a.toggle(c, "在线匹配字幕", onlineStatus, false)
 		a.choices(c, "首选语言", "", false, "简体中文", "中英双语", "繁體中文", "英文")
 		a.slider(c, "字幕字号", "", "px", 16, 40, 24)
 		a.choices(c, "样式", "", true, "描边", "阴影", "底框")
@@ -330,7 +339,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		}
 		a.optionInput(c, "自定义 User-Agent", "部分片源需要，留空使用默认值", "Mozilla/5.0 …")
 		if !a.Preview {
-			a.row(c, "豆瓣榜单", "后续版本提供", func() {
+			a.row(c, "豆瓣榜单", "豆瓣数据服务尚未配置授权", func() {
 				value := a.State.Preferences.Douban
 				if a.toggleSwitch(c, "豆瓣榜单", &value, a.p.border) {
 					a.Update(func(s *store.State) { s.Preferences.Douban = value })
@@ -363,6 +372,19 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		})
 		if a.Preview {
 			a.row(c, "播放缓存", "", func() { a.action(c, "清除", nil, false) })
+		} else {
+			a.row(c, "播放缓存", "清除当前串流的缓冲并重新打开", func() {
+				if !a.action(c, "清除", nil, false) {
+					return
+				}
+				if p := a.Player; a.engine() != nil && p != nil && p.opened && p.movie.Category != "本地" {
+					a.reloadPlayback(p)
+					a.Message("正在重新缓冲…")
+				} else {
+					a.Message("当前没有串流缓冲")
+				}
+				c.Invalidate()
+			})
 		}
 		a.row(c, "观看历史", a.Format("共 %d 条记录", len(a.State.History)), func() {
 			if a.action(c, "清空", nil, false) {
@@ -382,6 +404,15 @@ func (a *App) settingBody(c *ui.Context, page string) {
 			a.row(c, "数据目录", "", func() {
 				label(c, "~/Library/Application Support/Yingxia", 12, a.p.muted).FontFamily("Menlo, monospace").NoWrap()
 				a.action(c, "打开", nil, false)
+			})
+		} else {
+			a.row(c, "数据目录", a.DataDirectory, func() {
+				if a.action(c, "打开", nil, false) && a.Actions.OpenData != nil {
+					if err := a.Actions.OpenData(); err != nil {
+						a.Message(err.Error())
+					}
+					c.Invalidate()
+				}
 			})
 		}
 	case "about":
@@ -410,10 +441,31 @@ func (a *App) settingBody(c *ui.Context, page string) {
 			}
 		}, layout.Middle(), layout.Gap(18), layout.PadVH(21.6, 0))
 		a.choices(c, "更新渠道", "", true, "正式版", "预览版")
-		a.toggle(c, "自动下载更新", "下载完成后，下次启动时安装", true)
+		if a.Preview {
+			a.toggle(c, "自动下载更新", "下载完成后，下次启动时安装", true)
+		} else {
+			a.toggle(c, "自动下载更新", "验签后下载适用于本机的更新包", true)
+			a.row(c, "检查更新", a.UpdateStatus, func() {
+				if a.styledAction(c, "检查更新", nil, ghostButton, false, a.UpdateBusy) && a.Actions.CheckUpdate != nil {
+					a.Actions.CheckUpdate(true)
+					c.Invalidate()
+				}
+			})
+		}
 		a.row(c, "开源许可", "界面框架 Tango 与图标库 Lucide", nil)
 		a.row(c, "免责声明", "影匣是桌面播放器。片源由使用者提供，请只使用你有权访问的内容。", nil)
 	}
+}
+
+func (a *App) UpdateChannel() string {
+	if a.option("更新渠道", "正式版") == "预览版" {
+		return "preview"
+	}
+	return "stable"
+}
+
+func (a *App) ShouldDownloadUpdates() bool {
+	return a.option("自动下载更新", "true") == "true"
 }
 
 func (a *App) HideWhenClosed() bool {

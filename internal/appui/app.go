@@ -79,6 +79,8 @@ type Actions struct {
 	HTTPClient   func() (*http.Client, error)
 	Follow       func()
 	Language     func()
+	OpenData     func() error
+	CheckUpdate  func(manual bool)
 }
 
 type SourceHealth struct {
@@ -98,6 +100,9 @@ type App struct {
 	ChannelDimensions                                           map[string][]filters.Dimension
 	Channels                                                    map[string][]Movie
 	LocalFolder                                                 string
+	DataDirectory                                               string
+	UpdateStatus                                                string
+	UpdateBusy                                                  bool
 	searchAt                                                    time.Time
 	PlaybackClose                                               func()
 	Store                                                       *store.Store
