@@ -14,6 +14,8 @@ Yingxia supports macOS, Windows, and Linux. These steps follow the current sourc
 
 Switch between 简体中文, 繁體中文, and English under **Settings → General → Language**. The change applies immediately and persists across restarts. Titles, channels, groups, user input, and some low-level errors stay in their original language.
 
+![Interface language selector in General settings](images/language-en.webp)
+
 ## Import on-demand sources
 
 1. Open **Sources → Import configuration → On-demand sources**.
@@ -21,6 +23,8 @@ Switch between 简体中文, 繁體中文, and English under **Settings → Gene
 3. In **Sources**, check that the entry is marked **In use**. Browse a content section in the sidebar or use the search bar. Open a title and choose an episode in the player’s sidebar. When there are multiple playback sources, use the **Sources** tab.
 
 Yingxia reads TVBox CMS sites marked `type: 0` or `type: 1`. Use **Settings → Channels & Filters** to configure filters for each section. When a site supplies matching `filters`, it applies them on its server. Otherwise, Yingxia filters the video data it has fetched locally. Cross-site search covers enabled sites that support search. [Source compatibility](known-issues.en.md)
+
+![TV catalog with filters and imported demo series (Chinese interface)](images/catalog.webp)
 
 ## Import live TV and radio
 
@@ -49,6 +53,8 @@ Import the two URLs separately. Try searching for `Big Buck Bunny`, or open **Li
 - Use **Local media → Open folder** to browse playable files in that folder’s top level. When you open a local audio file, the player’s **Folder** tab lists the audio files in the same folder.
 - Common video extensions include `.mp4`, `.mkv`, `.mov`, and `.webm`. Common audio extensions include `.mp3`, `.flac`, `.m4a`, `.wav`, and `.ogg`. Codec support depends on the libmpv build.
 - Try an HTTP(S) direct audio or video URL or an HLS stream under **Local media → Open URL**. If the provider requires a `Referer` or `User-Agent`, enter it in the advanced options.
+
+![Local FLAC player showing the track title and playback controls](images/audio.webp)
 
 ## Keyboard shortcuts
 

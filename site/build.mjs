@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import MarkdownIt from 'markdown-it'
 
@@ -7,6 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const siteURL = 'https://tangoui.github.io/yingxia-player/'
 const repository = 'https://github.com/tangoui/yingxia-player'
 const sections = ['', 'guide/', 'build/', 'troubleshooting/', 'demo-credits/']
+const cssVersion = createHash('sha256').update(await readFile(new URL('style.css', import.meta.url))).digest('hex').slice(0, 12)
 const locales = [
   {
     id: 'zh-Hans', name: '简体中文', prefix: '', brand: '影匣',
@@ -41,6 +43,9 @@ const pages = locales.flatMap(locale => {
 })
 const routes = new Map(pages.map(page => [page.source, page.route]))
 const assets = new Map([['icon.png', 'assets/icon.png'], ['LICENSE', 'assets/LICENSE.txt']])
+for (const name of ['catalog', 'audio', ...locales.map(l => 'language-' + l.id)]) {
+  assets.set(`docs/images/${name}.webp`, `assets/${name}.webp`)
+}
 const publicFiles = new Set(['tan.json', 'cmd/yingxia-probe/main.go',
   'cmd/yingxia-demo-source/catalog.json', 'cmd/yingxia-demo-source/live.m3u'])
 const markdown = new MarkdownIt({ html: false })
@@ -120,13 +125,13 @@ async function render(page) {
   <link rel="canonical" href="${new URL(route, siteURL)}">
   ${alternates}
   <link rel="icon" href="${href(assets.get('icon.png'))}">
-  <link rel="stylesheet" href="${href('assets/style.css')}">
+  <link rel="stylesheet" href="${href('assets/style.css')}?v=${cssVersion}">
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="${href(locale.prefix)}"><img src="${href(assets.get('icon.png'))}" width="32" height="32" alt="">${locale.brand}</a>
-      <div class="doc-search" role="search"><svg class="search-glyph" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}" data-index="${href('assets/search-' + locale.id + '.json')}"><div class="results" hidden></div></div>
+      <div class="doc-search" role="search"><svg width="16" height="16" class="search-glyph" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}" data-index="${href('assets/search-' + locale.id + '.json')}"><div class="results" hidden></div></div>
       <div class="header-tools">
         <details class="language-picker">
           <summary aria-label="${locale.languageLabel}: ${locale.name}">${locale.name}</summary>

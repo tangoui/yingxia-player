@@ -74,3 +74,5 @@ blockquote { margin: 1rem 0; padding: .1rem .9rem; border-inline-start: 3px soli
 .doc-search:focus-within .search-glyph { color: var(--text); }
 .results { position: absolute; top: 100%; left: 0; z-index: 2; width: min(22rem, 100%); padding: .5rem; max-height: 55vh; overflow: auto; background: var(--background); border: 1px solid var(--border); }
 .results a { display: block; padding: .35rem; }
+
+main img { display: block; max-width: 100%; height: auto; border-radius: .5rem; }

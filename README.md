@@ -4,10 +4,14 @@
 
 影匣是支持 macOS、Windows 和 Linux 的开源桌面媒体播放器。它用 Tango 绘制界面，用 libmpv 播放媒体。[Tango](https://github.com/tangoui/tango) · [mpv](https://mpv.io/)
 
+![电视剧频道：筛选栏和已导入的演示剧集](docs/images/catalog.webp)
+
 - **点播**：导入 TVBox 单仓或多仓配置，浏览 CMS 站点的分类、跨站搜索、选集和换线路。可按频道设置筛选项。
 - **直播与电台**：导入 M3U 或 TXT 列表，按分组收看电视、收听网络电台。
 - **本地媒体**：打开或拖入音频和视频文件，支持同名外挂字幕、倍速和迷你小窗。
 - **本机记录**：保存观看进度、追剧清单和偏好，支持 JSON 备份和恢复。
+
+![播放本地 FLAC 时的曲目名称和播放控件](docs/images/audio.webp)
 
 ## 开始使用
 

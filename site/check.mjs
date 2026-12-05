@@ -9,6 +9,7 @@ assert(output, 'Usage: npm run check -- <output-directory>')
 const languages = [['zh-Hans', ''], ['zh-Hant', 'zh-hant/'], ['en', 'en/']]
 const sections = ['', 'guide/', 'build/', 'troubleshooting/', 'demo-credits/']
 const assets = ['.nojekyll', 'assets/LICENSE.txt', 'assets/icon.png', 'assets/style.css', 'assets/search.js', ...languages.map(([lang]) => `assets/search-${lang}.json`)]
+assets.push('assets/catalog.webp', 'assets/audio.webp', ...languages.map(([lang]) => `assets/language-${lang}.webp`))
 const pages = new Map()
 const links = []
 

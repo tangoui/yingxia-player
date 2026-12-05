@@ -4,10 +4,14 @@
 
 Yingxia is an open-source desktop media player for macOS, Windows, and Linux. Tango provides its interface and libmpv handles playback. [Tango](https://github.com/tangoui/tango) · [mpv](https://mpv.io/)
 
+![TV catalog with filters and imported demo series (Chinese interface)](docs/images/catalog.webp)
+
 - **On demand** — Import single- or multi-repository TVBox configurations, browse CMS sites by category, search across sites, and switch episodes and playback sources. Set filters for each content section.
 - **Live TV and radio** — Import M3U or TXT playlists and browse stations by group.
 - **Local media** — Open or drag in audio and video files. Play with matching external subtitles, adjustable speed, and a mini player.
 - **Local records** — Keep playback progress, followed shows, and preferences on your device. Export or restore a JSON backup.
+
+![Local FLAC player showing the track title and playback controls](docs/images/audio.webp)
 
 ## Get started
 
