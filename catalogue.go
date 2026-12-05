@@ -32,6 +32,16 @@ type provider struct {
 	configID, id, name string
 	searchable         bool
 	api                site.Provider
+	spec               tvbox.Site
+}
+
+func (p provider) usingNetwork(options networkOptions) provider {
+	if p.spec.API != "" {
+		if api, err := site.NewCMS(p.spec, options.client, options.agent); err == nil {
+			p.api = api
+		}
+	}
+	return p
 }
 
 type catalogue struct {
@@ -72,6 +82,7 @@ func newCatalogue(view *appui.App, post func(func())) *catalogue {
 		options, err := c.network(view.State.Preferences)
 		return options.client, err
 	}
+	c.posters.network = func() (networkOptions, error) { return c.network(view.State.Preferences) }
 	view.Poster = c.posters.get
 	return c
 }
@@ -284,7 +295,7 @@ func (c *catalogue) reload() {
 					continue
 				}
 				used[id] = true
-				providers = append(providers, provider{configID: source.ID, id: id, name: spec.Name, searchable: spec.AllowSearch(), api: api})
+				providers = append(providers, provider{configID: source.ID, id: id, name: spec.Name, searchable: spec.AllowSearch(), api: api, spec: spec})
 				total++
 			}
 			message := ""
@@ -456,6 +467,7 @@ func (c *catalogue) channel(channel string) {
 		}
 		results := parallel(ctx, len(requests), n.limit, func(ctx context.Context, i int) categoryResult {
 			req := requests[i]
+			req.provider = req.provider.usingNetwork(n)
 			child, stop := context.WithTimeout(ctx, n.timeout)
 			defer stop()
 			page, err := req.provider.api.FilteredCategory(child, req.categoryID, 1, req.remote)
@@ -560,12 +572,18 @@ func (c *catalogue) runSearch(query string) {
 		c.view.SearchStatus = "正在读取片源，读取后开始搜索"
 		return
 	}
+	n, err := c.network(c.view.State.Preferences)
+	if err != nil {
+		c.view.SearchStatus = err.Error()
+		return
+	}
 	providers := make(map[string]provider)
 	var targets []search.Target
 	for _, p := range c.providers {
 		if !p.searchable {
 			continue
 		}
+		p = p.usingNetwork(n)
 		providers[p.id] = p
 		targets = append(targets, search.Target{ID: p.id, Search: func(ctx context.Context, q string) ([]site.Video, error) {
 			page, err := p.api.Search(ctx, q, 1)
@@ -574,11 +592,6 @@ func (c *catalogue) runSearch(query string) {
 	}
 	if len(targets) == 0 {
 		c.view.SearchStatus = "请先导入并启用支持搜索的点播配置"
-		return
-	}
-	n, err := c.network(c.view.State.Preferences)
-	if err != nil {
-		c.view.SearchStatus = err.Error()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -627,7 +640,7 @@ func (c *catalogue) detail(movie appui.Movie) {
 	}
 	byID := make(map[string]provider)
 	for _, p := range c.providers {
-		byID[p.id] = p
+		byID[p.id] = p.usingNetwork(n)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	c.detailStop = cancel

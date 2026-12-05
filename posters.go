@@ -23,6 +23,7 @@ type posterLoader struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	client     *http.Client
+	network    func() (networkOptions, error)
 	post       func(func())
 	cache      map[string]poster
 	pending    map[string]uint64
@@ -63,10 +64,18 @@ func (p *posterLoader) get(address string) image.Image {
 		return nil
 	}
 	generation := p.generation
+	client, agent := p.client, ""
+	if p.network != nil {
+		options, err := p.network()
+		if err != nil {
+			return nil
+		}
+		client, agent = options.client, options.agent
+	}
 	p.pending[address] = generation
 	p.active++
 	go func() {
-		img := p.fetch(address)
+		img := p.fetch(address, client, agent)
 		p.post(func() {
 			p.active--
 			if pending, ok := p.pending[address]; ok && pending == generation {
@@ -91,8 +100,8 @@ func (p *posterLoader) get(address string) image.Image {
 	return nil
 }
 
-func (p *posterLoader) fetch(address string) image.Image {
-	data, _, err := netget.Get(p.ctx, p.client, address, "", 6<<20)
+func (p *posterLoader) fetch(address string, client *http.Client, agent string) image.Image {
+	data, _, err := netget.Get(p.ctx, client, address, agent, 6<<20)
 	if err != nil {
 		return nil
 	}

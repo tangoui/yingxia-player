@@ -3,6 +3,7 @@ package appui
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,9 +43,24 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 	}
 	if !p.opened {
 		req := p.request()
+		if agent := a.option("自定义 User-Agent", ""); agent != "" && req.Headers["User-Agent"] == "" {
+			if req.Headers == nil {
+				req.Headers = make(map[string]string)
+			}
+			req.Headers["User-Agent"] = agent
+		}
 		if playback.IsHLS(req.Address) {
 			if p.qualityResult == nil {
-				p.probeQuality(req, a.option("默认清晰度", "最高可用"))
+				var client *http.Client
+				if a.Actions.HTTPClient != nil {
+					var err error
+					client, err = a.Actions.HTTPClient()
+					if err != nil {
+						a.Message(err.Error())
+						client = nil
+					}
+				}
+				p.probeQuality(client, req, a.option("默认清晰度", "最高可用"))
 			}
 			select {
 			case req.HLSMaster = <-p.qualityResult:
@@ -172,13 +188,13 @@ func (a *App) playbackSubtitleMenu(c *ui.Context, p *playerState, engine *playba
 	})
 }
 
-func (p *playerState) probeQuality(req PlaybackRequest, quality string) {
+func (p *playerState) probeQuality(client *http.Client, req PlaybackRequest, quality string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	result := make(chan []byte, 1)
 	p.qualityResult, p.cancelQuality = result, cancel
 	go func() {
 		defer cancel()
-		body, _ := playback.HLSQuality(ctx, req.Address, req.Headers, quality)
+		body, _ := playback.HLSQuality(ctx, client, req.Address, req.Headers, quality)
 		result <- body
 	}()
 }

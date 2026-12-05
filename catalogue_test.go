@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"slices"
 	"strings"
@@ -15,10 +16,53 @@ import (
 
 	"github.com/tangoui/yingxia-player/internal/appui"
 	"github.com/tangoui/yingxia-player/internal/store"
+	"github.com/tangoui/yingxia-player/internal/tvbox"
 
 	"github.com/tangoui/tango/ui"
 	"github.com/tangoui/tango/ui/a11y"
 )
+
+func TestSearchUsesChangedProxyAndUserAgent(t *testing.T) {
+	requests := make(chan string, 2)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Host + " " + r.UserAgent()
+		_, _ = io.WriteString(w, `{"list":[{"vod_id":"1","vod_name":"Synthetic Movie","vod_year":"2026","type_name":"电影"}]}`)
+	}))
+	defer proxy.Close()
+	data, err := store.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := appui.New(data)
+	jobs := make(chan func(), 4)
+	service := newCatalogue(view, func(fn func()) { jobs <- fn })
+	defer service.close()
+	service.providers = []provider{
+		{id: "one", searchable: true, spec: tvbox.Site{API: "http://first.invalid/api", Type: 1}},
+		{id: "two", searchable: true, spec: tvbox.Site{API: "http://second.invalid/api", Type: 1}},
+	}
+	view.SetOption("代理地址", proxy.URL)
+	view.SetOption("网络代理", "自定义")
+	view.SetOption("自定义 User-Agent", "Synthetic Agent")
+	view.SetOption("同时搜索的站点数", "2")
+	view.SetOption("单站超时", "5 秒")
+	view.SetOption("合并同名影片", "false")
+	service.runSearch("Synthetic")
+	select {
+	case fn := <-jobs:
+		fn()
+	case <-time.After(6 * time.Second):
+		t.Fatal("search did not complete")
+	}
+	if len(view.Results) != 2 {
+		t.Fatalf("expected two results with merging off, got %d (%s)", len(view.Results), view.SearchStatus)
+	}
+	got := []string{<-requests, <-requests}
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"first.invalid Synthetic Agent", "second.invalid Synthetic Agent"}) {
+		t.Fatalf("proxy saw %q", got)
+	}
+}
 
 type fixtureHTTP func(*http.Request) (*http.Response, error)
 

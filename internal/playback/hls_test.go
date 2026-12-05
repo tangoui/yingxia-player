@@ -26,7 +26,7 @@ func TestHLSQualitySelection(t *testing.T) {
 		quality, want string
 	}{{"最高可用", "high"}, {"4K", "high"}, {"1080P", "high"}, {"720P", "mid"}} {
 		t.Run(tc.quality, func(t *testing.T) {
-			body, err := hlsQuality(t.Context(), origin.Client(), origin.URL+"/a/master.m3u8", map[string]string{"X-Test": "media"}, tc.quality)
+			body, err := HLSQuality(t.Context(), origin.Client(), origin.URL+"/a/master.m3u8", map[string]string{"X-Test": "media"}, tc.quality)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -20,17 +20,16 @@ func IsHLS(address string) bool {
 	return err == nil && netget.IsHTTP(u) && strings.EqualFold(path.Ext(u.Path), ".m3u8")
 }
 
-func HLSQuality(ctx context.Context, address string, headers map[string]string, quality string) ([]byte, error) {
-	return hlsQuality(ctx, http.DefaultClient, address, headers, quality)
-}
-
-func hlsQuality(ctx context.Context, client *http.Client, address string, headers map[string]string, quality string) ([]byte, error) {
+func HLSQuality(ctx context.Context, client *http.Client, address string, headers map[string]string, quality string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil || !netget.IsHTTP(req.URL) {
 		return nil, fmt.Errorf("无效的 HLS 地址")
 	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
+	}
+	if client == nil {
+		client = http.DefaultClient
 	}
 	resp, err := client.Do(req)
 	if err != nil {

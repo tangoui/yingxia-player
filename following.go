@@ -63,14 +63,14 @@ func (c *catalogue) checkFollowing() {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.followStop = cancel
 	entries := slices.Clone(c.view.State.Following)
-	byID := make(map[string]site.Provider, len(c.providers))
-	for _, p := range c.providers {
-		byID[p.id] = p.api
-	}
 	n, err := c.network(c.view.State.Preferences)
 	if err != nil {
 		cancel()
 		return
+	}
+	byID := make(map[string]site.Provider, len(c.providers))
+	for _, p := range c.providers {
+		byID[p.id] = p.usingNetwork(n).api
 	}
 	go func() {
 		counts := parallel(ctx, len(entries), n.limit, func(ctx context.Context, i int) int {
