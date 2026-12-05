@@ -33,6 +33,7 @@ type Request struct {
 	CaptionBoxes                  bool
 	Hardware                      video.HardwareDecoding
 	OpenNoticeAfter               time.Duration
+	HLSMaster                     []byte
 
 	Overlay     func()
 	Placeholder theme.Color
@@ -84,6 +85,7 @@ type Engine struct {
 	inhibitSleep                   func(audioOnly bool) func()
 	releaseSleep                   func()
 	keepAwake, sleepAttempted      bool
+	stopHLS                        func()
 }
 
 func New(app *tango.App, invalidate func()) *Engine {
@@ -107,6 +109,7 @@ func New(app *tango.App, invalidate func()) *Engine {
 
 func (e *Engine) Open(now time.Time, req Request) {
 	e.syncSleep(false)
+	e.closeHLS()
 	if req.OpenNoticeAfter == 0 {
 		req.OpenNoticeAfter = OpenTimeout
 	}
@@ -144,6 +147,12 @@ func (e *Engine) Open(now time.Time, req Request) {
 			return
 		}
 		e.player, e.videoOutput = p, withVideo
+	}
+	if len(req.HLSMaster) != 0 {
+		if address, stop, err := serveHLSMaster(req.HLSMaster); err == nil {
+			req.Address, e.request.Address, e.stopHLS = address, address, stop
+		}
+		e.request.HLSMaster = nil
 	}
 	headers := make(http.Header, len(req.Headers))
 	for name, value := range req.Headers {
@@ -380,10 +389,18 @@ func (e *Engine) Screenshot(path string) error {
 
 func (e *Engine) Close() {
 	e.syncSleep(false)
+	e.closeHLS()
 	e.generation++
 	if e.player != nil {
 		_ = e.player.Close()
 		e.player = nil
+	}
+}
+
+func (e *Engine) closeHLS() {
+	if e.stopHLS != nil {
+		e.stopHLS()
+		e.stopHLS = nil
 	}
 }
 

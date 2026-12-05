@@ -1,6 +1,7 @@
 package appui
 
 import (
+	"context"
 	"fmt"
 	"image"
 	"math"
@@ -41,6 +42,8 @@ type playerState struct {
 	playbackState                               playback.Snapshot
 	opened, ready, ended, seekPressed           bool
 	deadline                                    time.Time
+	qualityResult                               <-chan []byte
+	cancelQuality                               context.CancelFunc
 	resumeName                                  string
 	resumePosition                              float64
 	comments                                    []timedComment
@@ -52,6 +55,9 @@ type playerState struct {
 }
 
 func (a *App) OpenMovie(m Movie) {
+	if a.Player != nil {
+		a.Player.stopQualityProbe()
+	}
 	if engine := a.engine(); engine != nil {
 		a.savePlayback(time.Now(), true)
 		engine.Close()
@@ -97,6 +103,9 @@ func (a *App) ApplyDetail(generation uint64, m Movie, message string) {
 }
 
 func (a *App) ClosePlayer() {
+	if a.Player != nil {
+		a.Player.stopQualityProbe()
+	}
 	if engine := a.engine(); engine != nil {
 		a.savePlayback(time.Now(), true)
 		engine.Close()

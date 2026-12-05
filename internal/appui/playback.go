@@ -1,6 +1,7 @@
 package appui
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -33,8 +34,20 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 		return
 	}
 	if !p.opened {
-		p.opened = true
 		req := p.request()
+		if playback.IsHLS(req.Address) {
+			if p.qualityResult == nil {
+				p.probeQuality(req, a.option("默认清晰度", "最高可用"))
+			}
+			select {
+			case req.HLSMaster = <-p.qualityResult:
+				p.stopQualityProbe()
+			default:
+				c.WakeAt(c.Now().Add(50 * time.Millisecond))
+				return
+			}
+		}
+		p.opened = true
 		req.Entry = store.Entry{Key: p.movie.Key, Title: p.movie.Title, SiteID: p.movie.Site, VideoID: p.movie.ID, Poster: p.movie.Poster, Episode: p.episode}
 		if episodes := p.episodes(); p.episode < len(episodes) {
 			req.Entry.EpisodeName = episodes[p.episode].Name
@@ -107,6 +120,24 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 	a.savePlayback(c.Now(), false)
 }
 
+func (p *playerState) probeQuality(req PlaybackRequest, quality string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	result := make(chan []byte, 1)
+	p.qualityResult, p.cancelQuality = result, cancel
+	go func() {
+		defer cancel()
+		body, _ := playback.HLSQuality(ctx, req.Address, req.Headers, quality)
+		result <- body
+	}()
+}
+
+func (p *playerState) stopQualityProbe() {
+	if p.cancelQuality != nil {
+		p.cancelQuality()
+		p.cancelQuality, p.qualityResult = nil, nil
+	}
+}
+
 func minTime(a, b time.Time) time.Time {
 	if a.Before(b) {
 		return a
@@ -136,6 +167,7 @@ func (a *App) savePlayback(now time.Time, force bool) {
 }
 
 func (a *App) resetPlayback(p *playerState) {
+	p.stopQualityProbe()
 	p.opened, p.ready, p.failed, p.ended, p.seekPressed = false, false, false, false, false
 	p.playing = true
 	p.playbackState = playback.Snapshot{}
@@ -250,7 +282,7 @@ type timedComment struct {
 
 func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, mini bool) {
 	state := p.playbackState
-	if !p.failed && state.StartupNotice == 0 && (a.DetailBusy || state.Phase == video.Loading || state.Buffering) {
+	if !p.failed && state.StartupNotice == 0 && (a.DetailBusy || p.qualityResult != nil || state.Phase == video.Loading || state.Buffering) {
 		message := "正在打开视频…"
 		if p.audioOnly() {
 			message = "正在打开音频…"

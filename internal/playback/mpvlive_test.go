@@ -4,6 +4,7 @@ package playback
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +19,65 @@ import (
 	"github.com/tangoui/tango"
 	"github.com/tangoui/tango/video"
 )
+
+func TestMPVHLSQuality(t *testing.T) {
+	dir := t.TempDir()
+	for _, height := range []int{720, 1080} {
+		dimensions := fmt.Sprintf("color=c=blue:s=%dx%d:r=10:d=4", height*16/9, height)
+		cmd := exec.CommandContext(t.Context(), "ffmpeg", "-nostdin", "-loglevel", "error",
+			"-f", "lavfi", "-i", dimensions, "-c:v", "libx264", "-preset", "ultrafast",
+			"-g", "10", "-hls_time", "1", "-hls_list_size", "0", filepath.Join(dir, fmt.Sprintf("%d.m3u8", height)))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg: %v: %s", err, out)
+		}
+	}
+	master := "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720\n720.m3u8\n" +
+		"#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1920x1080\n1080.m3u8\n"
+	if err := os.WriteFile(filepath.Join(dir, "master.m3u8"), []byte(master), 0600); err != nil {
+		t.Fatal(err)
+	}
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Yingxia-Test") != "hls" {
+			http.Error(w, "missing test header", http.StatusForbidden)
+			return
+		}
+		http.FileServer(http.Dir(dir)).ServeHTTP(w, r)
+	}))
+	defer origin.Close()
+	app := tango.New(tango.Options{Name: "Yingxia HLS quality"})
+	e := &Engine{create: func(_ bool, _ func(video.Event)) (backend, error) {
+		return video.New(app, video.Options{})
+	}}
+	defer e.Close()
+	for _, tc := range []struct {
+		quality  string
+		height   int
+		hardware video.HardwareDecoding
+	}{{"720P", 720, video.HardwareOff}, {"4K", 1080, video.HardwareOn}, {"最高可用", 1080, video.HardwareAuto}} {
+		t.Run(tc.quality, func(t *testing.T) {
+			addr := origin.URL + "/master.m3u8"
+			headers := map[string]string{"X-Yingxia-Test": "hls"}
+			body, err := HLSQuality(t.Context(), addr, headers, tc.quality)
+			if err != nil || len(body) == 0 {
+				t.Fatalf("prepare HLS: %s, %v", body, err)
+			}
+			now := time.Now()
+			e.Open(now, Request{Address: addr, Headers: headers, HLSMaster: body, Speed: 1, Hardware: tc.hardware})
+			for time.Since(now) < 8*time.Second {
+				state := e.Poll(time.Now(), store.Skip{})
+				if state.Err != nil {
+					t.Fatal(state.Err)
+				}
+				if state.Height == tc.height && state.Position > 0 {
+					t.Logf("libmpv frame height %d, hardware policy %d", state.Height, tc.hardware)
+					return
+				}
+				time.Sleep(30 * time.Millisecond)
+			}
+			t.Fatalf("expected %d lines, got %+v", tc.height, e.Poll(time.Now(), store.Skip{}))
+		})
+	}
+}
 
 func TestMPVLocalAndDemo(t *testing.T) {
 	local := os.Getenv("YINGXIA_TEST_MEDIA")
