@@ -44,6 +44,7 @@ type playerState struct {
 	deadline                                    time.Time
 	qualityResult                               <-chan []byte
 	cancelQuality                               context.CancelFunc
+	subtitleTrack                               int64
 	resumeName                                  string
 	resumePosition                              float64
 	comments                                    []timedComment
@@ -667,14 +668,7 @@ func (a *App) controls(c *ui.Context, p *playerState, mini bool) {
 					})
 				if !p.audioOnly() {
 					if engine := a.engine(); engine != nil {
-						selected := "自动选择字幕"
-						if a.option("字幕语言", "") == "关闭字幕" {
-							selected = "关闭字幕"
-						}
-						a.playerMenu(c, p, "subtitles", "字幕", iconSubtitles, []string{"自动选择字幕", "关闭字幕"}, selected, func(value string) {
-							a.SetOption("字幕语言", value)
-							a.runPlaybackCommand(engine.SetSubtitles(value != "关闭字幕"))
-						})
+						a.playbackSubtitleMenu(c, p, engine)
 					} else {
 						a.playerMenu(c, p, "subtitles", "字幕与音轨", iconSubtitles, []string{"中英双语", "简体中文", "关闭字幕"}, a.option("字幕语言", "中英双语"),
 							func(value string) { a.SetOption("字幕语言", value) })

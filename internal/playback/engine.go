@@ -30,7 +30,6 @@ type Request struct {
 	Entry                         store.Entry
 	Speed, Volume                 float64
 	Live, Local, Subtitles, Muted bool
-	CaptionBoxes                  bool
 	Hardware                      video.HardwareDecoding
 	OpenNoticeAfter               time.Duration
 	HLSMaster                     []byte
@@ -82,6 +81,10 @@ type Engine struct {
 	savedPosition, savedDuration   time.Duration
 	captions                       []caption
 	showCaptions                   bool
+	subtitleID                     int64
+	subtitleStyle                  string
+	subtitlePaths                  map[int64]string
+	subtitleFiles                  []string
 	inhibitSleep                   func(audioOnly bool) func()
 	releaseSleep                   func()
 	keepAwake, sleepAttempted      bool
@@ -124,6 +127,8 @@ func (e *Engine) Open(now time.Time, req Request) {
 	e.audioOnly = e.audioExtension != ""
 	e.loadedAt, e.nextTrackCheck = time.Time{}, time.Time{}
 	e.captions, e.showCaptions = nil, false
+	e.subtitleID, e.subtitleStyle = -1, ""
+	e.subtitlePaths, e.subtitleFiles = make(map[int64]string), nil
 	if req.Address == "" {
 		e.Close()
 		e.err = fmt.Errorf("该集暂无可用播放地址")
@@ -166,13 +171,7 @@ func (e *Engine) Open(now time.Time, req Request) {
 	}
 	if req.Local && req.Subtitles && !e.audioOnly {
 		opts.Subtitles = sameNameSubtitles(req.Address)
-		if req.CaptionBoxes {
-			for _, path := range opts.Subtitles {
-				if e.captions = loadCaptionBoxes(path); len(e.captions) > 0 {
-					break
-				}
-			}
-		}
+		e.subtitleFiles = opts.Subtitles
 	}
 	if err := e.player.SetHardwareDecoding(req.Hardware); err != nil {
 		e.fail(err)
@@ -350,30 +349,16 @@ func (e *Engine) SetAudio(volume float64, muted bool) error {
 	return e.player.SetMuted(muted)
 }
 
-func (e *Engine) SetSubtitles(enabled bool) error {
-	e.showCaptions = enabled
-	if p, ok := e.player.(*video.Player); ok {
-		if enabled && len(e.captions) == 0 {
-			return p.SelectTrack(video.Subtitle, -1)
-		}
-		return p.SelectTrack(video.Subtitle, 0)
-	}
-	return nil
-}
-
 func (e *Engine) AddSubtitle(path string) error {
 	if p, ok := e.player.(*video.Player); ok {
-		var captions []caption
-		if e.request.CaptionBoxes {
-			captions = loadCaptionBoxes(path)
-		}
 		if err := p.AddSubtitle(path, true); err != nil {
 			return err
 		}
-		e.captions = captions
-		e.showCaptions = true
-		if len(captions) != 0 {
-			return p.SelectTrack(video.Subtitle, 0)
+		for _, track := range e.SubtitleTracks() {
+			if track.External && track.Selected {
+				e.subtitlePaths[track.ID] = path
+				return e.SelectSubtitle(track.ID)
+			}
 		}
 		return nil
 	}

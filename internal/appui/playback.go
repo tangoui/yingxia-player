@@ -24,7 +24,14 @@ func (a *App) engine() *playback.Engine {
 
 func (a *App) AddSubtitle(path string) {
 	if engine := a.engine(); engine != nil {
-		a.runPlaybackCommand(engine.AddSubtitle(path))
+		if err := engine.AddSubtitle(path); err != nil {
+			a.runPlaybackCommand(err)
+		} else {
+			a.SetOption("字幕语言", "自动选择字幕")
+			if a.Player != nil {
+				a.Player.subtitleTrack = engine.SubtitleSelection()
+			}
+		}
 	}
 }
 
@@ -56,7 +63,6 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 		req.Volume, req.Muted = p.volume, p.muted
 		req.Local, req.Live = p.movie.Category == "本地", p.movie.Category == "直播"
 		req.Subtitles = a.option("自动加载同名字幕", "true") == "true"
-		req.CaptionBoxes = a.option("样式", "描边") == "底框"
 		req.OpenNoticeAfter = playbackNoticeAfter(a.option("起播超时", "30 秒"))
 		switch a.option("硬件解码", "自动") {
 		case "开启":
@@ -92,7 +98,9 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 		if !p.ready {
 			p.ready = true
 			if !p.audioOnly() {
-				a.runPlaybackCommand(engine.SetSubtitles(a.option("字幕语言", "") != "关闭字幕"))
+				p.subtitleTrack = -1
+				a.runPlaybackCommand(engine.SetSubtitleAppearance(a.subtitleSize(), a.option("样式", "描边")))
+				a.runPlaybackCommand(engine.SetSubtitlePreference(a.option("字幕语言", "") != "关闭字幕", a.option("首选语言", "简体中文")))
 			}
 		}
 		if state.Width == 0 && !p.audioOnly() {
@@ -118,6 +126,49 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 		}
 	}
 	a.savePlayback(c.Now(), false)
+}
+
+func (a *App) subtitleSize() int {
+	size, err := strconv.Atoi(a.option("字幕字号", "24"))
+	if err != nil {
+		return 24
+	}
+	return min(40, max(16, size))
+}
+
+func (a *App) playbackSubtitleMenu(c *ui.Context, p *playerState, engine *playback.Engine) {
+	const auto, off = "自动选择字幕", "关闭字幕"
+	active := auto
+	if a.option("字幕语言", "") == off {
+		active = off
+	}
+	options := []string{auto, off}
+	ids := make(map[string]int64)
+	if p.menu == "subtitles" {
+		for _, track := range engine.SubtitleTracks() {
+			name := strings.TrimSpace(strings.Join([]string{track.Title, track.Language}, " "))
+			if name == "" {
+				name = "字幕轨"
+			}
+			name = fmt.Sprintf("%d · %s", track.ID, name)
+			options = append(options, name)
+			ids[name] = track.ID
+			if p.subtitleTrack == track.ID {
+				active = name
+			}
+		}
+	}
+	a.playerMenu(c, p, "subtitles", "字幕", iconSubtitles, options, active, func(value string) {
+		if id, ok := ids[value]; ok {
+			a.SetOption("字幕语言", auto)
+			p.subtitleTrack = id
+			a.runPlaybackCommand(engine.SelectSubtitle(id))
+			return
+		}
+		a.SetOption("字幕语言", value)
+		p.subtitleTrack = -1
+		a.runPlaybackCommand(engine.SetSubtitlePreference(value != off, a.option("首选语言", "简体中文")))
+	})
 }
 
 func (p *playerState) probeQuality(req PlaybackRequest, quality string) {
@@ -301,15 +352,22 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 		return
 	}
 	if caption := a.engine().Caption(state.Position); !p.failed && caption != "" {
-		size, _ := strconv.Atoi(a.option("字幕字号", "24"))
-		fontSize := float32(min(40, max(16, size)))
+		fontSize := float32(a.subtitleSize())
+		boxed := a.option("样式", "描边") == "底框"
 		bottom := 22 + 86*controls
 		if mini {
 			fontSize, bottom = 13, 12
 		}
 		ui.Div(c, layout.Abs(15, layout.Unset, 15, bottom), layout.Middle()).Body(func() {
-			ui.Div(c, layout.NoStretch(), layout.PadVH(2, 12)).Bg(opacity(black, 158)).Radius(5).Body(func() {
-				label(c, caption, fontSize, white).Align(ui.AlignCenter).Weight(text.Medium)
+			box := ui.Div(c, layout.NoStretch(), layout.PadVH(2, 12))
+			if boxed {
+				box.Bg(opacity(black, 158)).Radius(5)
+			}
+			box.Body(func() {
+				line := label(c, caption, fontSize, white).Align(ui.AlignCenter).Weight(text.Medium)
+				if !boxed {
+					line.Shadows(danmakuShadows(black)...)
+				}
 			})
 		})
 	}
