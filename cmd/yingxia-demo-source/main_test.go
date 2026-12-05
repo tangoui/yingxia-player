@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/tangoui/yingxia-player/internal/iptv"
 	"github.com/tangoui/yingxia-player/internal/site"
 	"github.com/tangoui/yingxia-player/internal/tvbox"
 )
@@ -131,19 +133,128 @@ func TestEmbeddedCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := make(map[string]bool)
-	for _, category := range data.Categories {
-		seen[category.Name] = false
-		for _, video := range data.Videos {
-			if video.CategoryID == category.ID {
-				seen[category.Name] = true
+	titles, urls := map[string]string{}, map[string]string{}
+	for _, v := range data.Videos {
+		title := strings.ToLower(strings.TrimSpace(v.Title))
+		if prev := titles[title]; prev != "" {
+			t.Errorf("作品 %s 和 %s 重名", prev, v.ID)
+		}
+		titles[title] = v.ID
+		for _, line := range v.Routes {
+			for _, ep := range line.Episodes {
+				if prev := urls[ep.URL]; prev != "" {
+					t.Errorf("作品 %s 和 %s 重复使用 %s", prev, v.ID, ep.URL)
+				}
+				urls[ep.URL] = v.ID
 			}
 		}
 	}
-	for _, name := range []string{"电影", "纪录片", "动漫", "短剧"} {
-		if !seen[name] {
-			t.Errorf("内嵌片单的 %s 频道缺少影片", name)
+
+	server := httptest.NewServer(newHandler(data, pageSize))
+	defer server.Close()
+	ctx := t.Context()
+	config, err := tvbox.Load(ctx, server.Client(), server.URL+"/config.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Sites) != 1 {
+		t.Fatalf("站点配置不正确：%+v", config.Sites)
+	}
+	cms, err := site.NewCMS(config.Sites[0], server.Client(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := cms.Home(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ category, id string }{
+		{"电影", "104"}, {"电影", "105"},
+		{"纪录片", "205"}, {"纪录片", "206"},
+		{"动漫", "304"}, {"动漫", "305"},
+		{"短剧", "404"}, {"短剧", "405"},
+		{"剧集", "501"}, {"剧集", "502"},
+		{"综艺", "601"}, {"综艺", "602"},
+	} {
+		t.Run(tt.category+"/"+tt.id, func(t *testing.T) {
+			index := slices.IndexFunc(home.Categories, func(c site.Category) bool { return c.Name == tt.category })
+			if index < 0 {
+				t.Fatal("首页缺少分类")
+			}
+			videoIndex := slices.IndexFunc(data.Videos, func(v video) bool { return v.ID == tt.id })
+			if videoIndex < 0 {
+				t.Fatalf("缺少影片 %s", tt.id)
+			}
+			want := data.Videos[videoIndex]
+			page, err := cms.FilteredCategory(ctx, home.Categories[index].ID, 1, map[string]string{"area": want.Area})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(page.Videos, func(v site.Video) bool { return v.ID == want.ID && v.Category == tt.category }) {
+				t.Fatalf("按地区筛选的分类中缺少 %s：%+v", want.Title, page.Videos)
+			}
+			detail, err := cms.Detail(ctx, tt.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if detail.Title != want.Title || detail.Category != tt.category || len(detail.Routes) != 1 {
+				t.Fatalf("详情不正确：%+v", detail)
+			}
+			line := detail.Routes[0]
+			if len(line.Episodes) != len(want.Routes[0].Episodes) {
+				t.Fatalf("选集不正确：%+v", line)
+			}
+			for i, ep := range line.Episodes {
+				play, err := cms.Play(ctx, line, ep)
+				if err != nil || play.Address != want.Routes[0].Episodes[i].URL {
+					t.Fatalf("播放地址不正确：%+v，%v", play, err)
+				}
+			}
+		})
+	}
+}
+
+func TestLivePlaylist(t *testing.T) {
+	server := httptest.NewServer(testHandler())
+	defer server.Close()
+	address := server.URL + "/live.m3u"
+	for _, tt := range []struct {
+		method string
+		status int
+	}{
+		{http.MethodGet, http.StatusOK},
+		{http.MethodHead, http.StatusOK},
+		{http.MethodPost, http.StatusMethodNotAllowed},
+	} {
+		req, err := http.NewRequestWithContext(t.Context(), tt.method, address, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
+		resp, err := server.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != tt.status ||
+			(tt.status == http.StatusOK && !strings.HasPrefix(resp.Header.Get("Content-Type"), "audio/x-mpegurl")) {
+			t.Errorf("%s /live.m3u: HTTP %d, Content-Type %q", tt.method, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+	}
+	channels, err := iptv.Load(t.Context(), server.Client(), address, "演示直播", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, names, urls := map[string]int{}, map[string]bool{}, map[string]bool{}
+	for _, ch := range channels {
+		u, err := url.Parse(ch.Address)
+		if err != nil || u.Scheme != "https" || u.Host == "" || ch.Name == "" || names[ch.Name] || urls[ch.Address] || len(ch.Headers) != 0 {
+			t.Errorf("无效或重复的频道：%+v", ch)
+		}
+		names[ch.Name], urls[ch.Address] = true, true
+		groups[ch.Group]++
+	}
+	if len(groups) != 2 || groups["海外电视"] < 3 || groups["网络电台"] < 2 {
+		t.Errorf("直播分组不正确：%v", groups)
 	}
 }
 

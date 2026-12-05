@@ -1,4 +1,4 @@
-// yingxia-demo-source serves a local TVBox catalogue of openly licensed films.
+// yingxia-demo-source serves a local TVBox catalogue and an M3U channel list.
 package main
 
 import (
@@ -24,6 +24,9 @@ const pageSize = 6
 
 //go:embed catalog.json
 var catalogJSON []byte
+
+//go:embed live.m3u
+var livePlaylist []byte
 
 type catalog struct {
 	Categories []category `json:"class"`
@@ -104,7 +107,8 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}
-	log.Printf("导入地址 http://%s/config.json", listener.Addr())
+	log.Printf("点播配置 http://%s/config.json", listener.Addr())
+	log.Printf("直播列表 http://%s/live.m3u", listener.Addr())
 	log.Fatal(server.Serve(listener))
 }
 
@@ -186,6 +190,10 @@ func newHandler(data catalog, limit int) http.Handler {
 	filters := catalogueFilters(data)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /config.json", serveConfig)
+	mux.HandleFunc("GET /live.m3u", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
+		w.Write(livePlaylist)
+	})
 	mux.HandleFunc("GET /cms", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		result := feed{Code: 1, Page: 1, Limit: limit, List: []cmsVideo{}}

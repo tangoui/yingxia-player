@@ -15,6 +15,14 @@
     {
       "type_id": "4",
       "type_name": "短剧"
+    },
+    {
+      "type_id": "5",
+      "type_name": "剧集"
+    },
+    {
+      "type_id": "6",
+      "type_name": "综艺"
     }
   ],
   "videos": [
@@ -466,6 +474,327 @@
             {
               "name": "正片",
               "url": "https://archive.org/download/ManAgain1937/ManAgain1937_512kb.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "104",
+      "type_id": "1",
+      "vod_name": "女友礼拜五",
+      "aliases": [
+        "His Girl Friday"
+      ],
+      "vod_year": "1940",
+      "vod_area": "美国",
+      "vod_class": "喜剧,爱情",
+      "vod_content": "一名报社编辑设法让即将离职的前妻再追一条独家新闻。",
+      "vod_director": "Howard Hawks",
+      "vod_actor": "Cary Grant, Rosalind Russell",
+      "vod_duration": "1:31:44",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/his_girl_friday_ipod/his_girl_friday_512kb.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "105",
+      "type_id": "1",
+      "vod_name": "活死人之夜",
+      "aliases": [
+        "Night of the Living Dead"
+      ],
+      "vod_year": "1968",
+      "vod_area": "美国",
+      "vod_class": "恐怖,惊悚",
+      "vod_content": "几名陌生人被困在宾夕法尼亚乡间的一栋农舍，合力抵御活死人的围攻。",
+      "vod_director": "George A. Romero",
+      "vod_actor": "Duane Jones, Judith O’Dea",
+      "vod_duration": "1:35:17",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/night_of_the_living_dead_ipod/night_of_the_living_dead_512kb.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "205",
+      "type_id": "2",
+      "vod_name": "TPB AFK：离开键盘之后",
+      "aliases": [
+        "TPB AFK: The Pirate Bay Away From Keyboard"
+      ],
+      "vod_year": "2013",
+      "vod_area": "瑞典",
+      "vod_class": "纪录,互联网",
+      "vod_content": "瑞典导演 Simon Klose 记录海盗湾三位创办人应诉期间的经历。",
+      "vod_director": "Simon Klose",
+      "vod_duration": "1:22:07",
+      "routes": [
+        {
+          "name": "Archive WebM",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/TpbAfkThePirateBayAwayFromKeyboard/TPB.AFK.2013.720p.vp8-SimonKlose.webm"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "206",
+      "type_id": "2",
+      "vod_name": "互联网之子：亚伦·斯沃茨的故事",
+      "aliases": [
+        "The Internet’s Own Boy: The Story of Aaron Swartz",
+        "The Internet's Own Boy"
+      ],
+      "vod_year": "2014",
+      "vod_area": "美国",
+      "vod_class": "纪录,传记",
+      "vod_content": "通过家人、朋友和同事的访谈回顾亚伦·斯沃茨的生平，以及他为开放获取所做的努力。",
+      "vod_director": "Brian Knappenberger",
+      "vod_duration": "1:45:00",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/TheInternetsOwnBoyTheStoryOfAaronSwartz/TheInternetsOwnBoy_TheStoryofAaronSwartz-HD.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "304",
+      "type_id": "3",
+      "vod_name": "临场发挥！",
+      "aliases": [
+        "Wing It!"
+      ],
+      "vod_year": "2023",
+      "vod_area": "荷兰",
+      "vod_class": "动画,喜剧",
+      "vod_content": "一位工程师和满怀热情的飞行学员意外登上一艘失控的太空梭。",
+      "vod_director": "Rik Schutte",
+      "vod_duration": "3:58",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/wing_it/wing_it.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "305",
+      "type_id": "3",
+      "vod_name": "卡米南德斯：大羊驼",
+      "aliases": [
+        "Caminandes 2: Gran Dillama"
+      ],
+      "vod_year": "2013",
+      "vod_area": "荷兰",
+      "vod_class": "动画,冒险",
+      "vod_content": "巴塔哥尼亚的羊驼 Koro 发现围栏另一边的草更好吃，却要想办法穿过围栏。",
+      "vod_director": "Pablo Vazquez",
+      "vod_duration": "2:26",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "正片",
+              "url": "https://archive.org/download/Caminandes2GranDillama/02_gran_dillama_1080p.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "404",
+      "type_id": "4",
+      "vod_name": "月球雷达人",
+      "aliases": [
+        "Radar Men from the Moon"
+      ],
+      "vod_year": "1952",
+      "vod_area": "美国",
+      "vod_class": "科幻,冒险,分章连载",
+      "vod_content": "共和国影业的真人科幻连载。飞行英雄科迪调查袭击地球的神秘能量武器。演示收录开篇两章。",
+      "vod_director": "Fred C. Brannon",
+      "vod_actor": "George Wallace, Aline Towne",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "第 1 章 · Moon Rocket",
+              "url": "https://archive.org/download/radarmen1/radar1_512kb.mp4"
+            },
+            {
+              "name": "第 2 章 · Molten Terror",
+              "url": "https://archive.org/download/radarmen2/radar2_512kb.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "405",
+      "type_id": "4",
+      "vod_name": "海底王国",
+      "aliases": [
+        "Undersea Kingdom"
+      ],
+      "vod_year": "1936",
+      "vod_area": "美国",
+      "vod_class": "科幻,冒险,分章连载",
+      "vod_content": "共和国影业的真人冒险连载。调查地震的探险队前往海底，卷入亚特兰蒂斯的争斗。演示收录开篇两章。",
+      "vod_director": "B. Reeves Eason, Joseph Kane",
+      "vod_actor": "Ray Corrigan, Lois Wilde",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "第 1 章 · Beneath the Ocean Floor",
+              "url": "https://archive.org/download/undersea-kingdom_202512/Undersea%20Kingdom%2001.mp4"
+            },
+            {
+              "name": "第 2 章 · The Undersea City",
+              "url": "https://archive.org/download/undersea-kingdom_202512/Undersea%20Kingdom%2002.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "501",
+      "type_id": "5",
+      "vod_name": "警网",
+      "aliases": [
+        "Dragnet"
+      ],
+      "vod_year": "1951",
+      "vod_area": "美国",
+      "vod_class": "犯罪,剧情",
+      "vod_content": "乔·弗莱迪警探调查洛杉矶的案件。演示收录 1952 年和 1953 年各一集。",
+      "vod_director": "Jack Webb",
+      "vod_actor": "Jack Webb, Ben Alexander, Barney Phillips",
+      "vod_duration": "约 26 分钟/集",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "第 1 季第 4 集 · The Big Mother",
+              "url": "https://archive.org/download/DragnetTheBigMother/Dragnet-theBigMother.mp4"
+            },
+            {
+              "name": "第 2 季第 32 集 · The Big Barrette",
+              "url": "https://archive.org/download/DragnetTheBigBarrette/Dragnet-theBigBarrette.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "502",
+      "type_id": "5",
+      "vod_name": "先锋一号",
+      "aliases": [
+        "Pioneer One"
+      ],
+      "vod_year": "2010",
+      "vod_area": "美国",
+      "vod_class": "科幻,剧情",
+      "vod_content": "一艘苏联飞船意外返回地球，加拿大与美国的调查人员试图确认乘客身份。演示收录前两集。",
+      "vod_director": "Bracey Smith",
+      "vod_actor": "James Rich, Alexandra Blatt",
+      "vod_duration": "约 32–39 分钟/集",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "第 1 集 · Earthfall",
+              "url": "https://archive.org/download/pioneer-one/data/season%201/01.mp4"
+            },
+            {
+              "name": "第 2 集 · The Man from Mars",
+              "url": "https://archive.org/download/pioneer-one/data/season%201/02.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "601",
+      "type_id": "6",
+      "vod_name": "高露洁喜剧时间",
+      "aliases": [
+        "The Colgate Comedy Hour"
+      ],
+      "vod_year": "1951",
+      "vod_area": "美国",
+      "vod_class": "喜剧,歌舞",
+      "vod_content": "美国电视歌舞喜剧综艺的 1951 年 11 月 18 日一期，由 Abbott 和 Costello 主持，Louis Armstrong 担任音乐嘉宾。",
+      "vod_actor": "Bud Abbott, Lou Costello, George Raft, Louis Armstrong",
+      "vod_duration": "49:16",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "1951-11-18 · Abbott & Costello",
+              "url": "https://archive.org/download/ColgateComedyHourWithAbbottAndCostelloAndGuestsGeorgeRaftAndLouie/ColgateComedyTheater-abbottAndCostelloWithGeorgeRaftAndLouieArmstrong.mp4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "vod_id": "602",
+      "type_id": "6",
+      "vod_name": "格劳乔问答秀",
+      "aliases": [
+        "You Bet Your Life"
+      ],
+      "vod_year": "1950",
+      "vod_area": "美国",
+      "vod_class": "游戏,问答,喜剧",
+      "vod_content": "Groucho Marx 主持的美国电视问答节目。收录以 Clock 为本期秘密词的一期。",
+      "vod_actor": "Groucho Marx",
+      "vod_duration": "29:30",
+      "routes": [
+        {
+          "name": "Archive MP4",
+          "episodes": [
+            {
+              "name": "Clock",
+              "url": "https://archive.org/download/You_Bet_Your_Life_Clock/YouBet_Your_Life_Clock.mp4"
             }
           ]
         }

@@ -1,0 +1,11 @@
+#EXTM3U
+#EXTINF:-1 group-title="海外电视",NHK WORLD-JAPAN（日本 · 英语）
+https://masterpl.hls.nhkworld.jp/hls/w/live/master.m3u8
+#EXTINF:-1 group-title="海外电视",OKTO（奥地利 · 德语）
+https://cdn3.wowza.com/1/MHFtazJReW5rOFhP/N2NWNDZ2/hls/live/playlist.m3u8
+#EXTINF:-1 group-title="海外电视",TV Câmara（巴西 · 葡萄牙语）
+https://stream3.camara.gov.br/tv1/manifest.m3u8
+#EXTINF:-1 group-title="网络电台",Radio Paradise Main Mix
+https://stream.radioparadise.com/mp3-128
+#EXTINF:-1 group-title="网络电台",Deutschlandfunk（德国 · 德语）
+https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3
