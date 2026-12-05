@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -140,7 +139,7 @@ func parse(body []byte, base *url.URL, name string) ([]Channel, error) {
 				if pending.Group == "" {
 					pending.Group = name
 				}
-				pending.Headers = maps.Clone(pending.Headers)
+				// Resetting pending after the append hands its headers to this channel.
 				channels = append(channels, pending)
 			}
 			pending = Channel{}
