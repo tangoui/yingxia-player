@@ -160,6 +160,8 @@ func (a *App) collection(c *ui.Context) {
 				if unread > 0 {
 					cta = fmt.Sprintf("看第 %d 集", episode+1)
 				}
+			} else if e.AvailableEpisodes > 0 {
+				detail = fmt.Sprintf("更新至第 %d 集", e.AvailableEpisodes)
 			}
 			row.Body(func() {
 				a.art(c, m, true, true, layout.Size(150, 84.375))
@@ -208,22 +210,48 @@ func relativeDay(t, now time.Time) string {
 }
 
 func (a *App) toggleFollow(m Movie) {
-	a.Update(func(s *store.State) {
+	if a.Update(func(s *store.State) {
 		if slices.ContainsFunc(s.Following, func(e store.Entry) bool { return e.Key == m.Key }) {
 			s.Following = slices.DeleteFunc(s.Following, func(e store.Entry) bool { return e.Key == m.Key })
 			a.Message("已取消追剧")
 		} else {
-			s.Following = append([]store.Entry{{Key: m.Key, SiteID: m.Site, VideoID: m.ID, Title: m.Title, Poster: m.Poster, Updated: time.Now()}}, s.Following...)
+			available := 0
+			for _, route := range m.Routes {
+				count := 0
+				for _, episode := range route.Episodes {
+					if episode.Address != "" {
+						count++
+					}
+				}
+				available = max(available, count)
+			}
+			s.Following = append([]store.Entry{{Key: m.Key, SiteID: m.Site, VideoID: m.ID, Title: m.Title, Poster: m.Poster, Updated: time.Now(), AvailableEpisodes: available}}, s.Following...)
 			a.Message("已加入追剧")
 		}
-	})
+	}) && a.Actions.Follow != nil {
+		a.Actions.Follow()
+	}
+}
+
+func (a *App) FollowNotificationsEnabled() bool {
+	return a.option("追剧更新通知", "true") == "true"
+}
+
+func (a *App) OpenFollowing(key string) {
+	for _, entry := range a.State.Following {
+		if entry.Key == key {
+			a.Navigate("follow")
+			a.OpenMovie(a.movieForEntry(entry))
+			return
+		}
+	}
 }
 
 func (a *App) openEntry(m Movie, e store.Entry) {
 	a.OpenMovie(m)
 	if a.engine() != nil {
 		// The watch list has no playback position of its own.
-		if a.Page == "history" || e.Duration > 0 || e.Position > 0 {
+		if a.rememberProgress() && m.Category != "直播" && !a.Player.audioOnly() && (a.Page == "history" || e.Duration > 0 || e.Position > 0) {
 			a.Player.restore(e)
 		}
 		return

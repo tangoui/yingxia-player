@@ -45,6 +45,11 @@ type catalogue struct {
 	reloadStop, searchStop, importStop, detailStop context.CancelFunc
 	reloadID, searchID, importID                   uint64
 	posters                                        *posterLoader
+	followStop                                     context.CancelFunc
+	followTimer                                    *time.Timer
+	notifyFollowing                                func(store.Entry, int) error
+	openFollowAfterReload                          string
+	closed                                         bool
 }
 
 func newCatalogue(view *appui.App, post func(func())) *catalogue {
@@ -56,6 +61,7 @@ func newCatalogue(view *appui.App, post func(func())) *catalogue {
 	view.Actions.Search = c.runSearch
 	view.Actions.CancelSearch = c.cancelSearch
 	view.Actions.Detail = c.detail
+	view.Actions.Follow = c.checkFollowing
 	view.PlaybackClose = func() {
 		if c.detailStop != nil {
 			c.detailStop()
@@ -67,7 +73,11 @@ func newCatalogue(view *appui.App, post func(func())) *catalogue {
 }
 
 func (c *catalogue) close() {
-	for _, cancel := range []context.CancelFunc{c.reloadStop, c.searchStop, c.importStop, c.detailStop, c.channelStop} {
+	c.closed = true
+	if c.followTimer != nil {
+		c.followTimer.Stop()
+	}
+	for _, cancel := range []context.CancelFunc{c.reloadStop, c.searchStop, c.importStop, c.detailStop, c.channelStop, c.followStop} {
 		if cancel != nil {
 			cancel()
 		}
@@ -212,6 +222,9 @@ func (c *catalogue) reload() {
 	}
 	c.cancelSearch()
 	c.cancelChannel()
+	if c.followStop != nil {
+		c.followStop()
+	}
 	c.view.Channels, c.view.ChannelDimensions = nil, nil
 	c.reloadID++
 	token := c.reloadID
@@ -324,6 +337,13 @@ func (c *catalogue) reload() {
 				c.view.Health[id] = status
 			}
 			c.view.HomeBusy = false
+			if c.openFollowAfterReload != "" {
+				c.view.OpenFollowing(c.openFollowAfterReload)
+				c.openFollowAfterReload = ""
+			}
+			if c.notifyFollowing != nil {
+				c.checkFollowing()
+			}
 			c.view.ChannelDimensions = make(map[string][]filters.Dimension, len(channelFilters))
 			for channel, sources := range channelFilters {
 				c.view.ChannelDimensions[channel] = filters.Merge(filters.Defaults(channel, time.Now()), sources...)

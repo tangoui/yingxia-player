@@ -39,16 +39,17 @@ type Source struct {
 }
 
 type Entry struct {
-	Key         string    `json:"key"`
-	SiteID      string    `json:"site_id,omitempty"`
-	VideoID     string    `json:"video_id,omitempty"`
-	Title       string    `json:"title"`
-	Poster      string    `json:"poster,omitempty"`
-	EpisodeName string    `json:"episode_name,omitempty"`
-	Episode     int       `json:"episode,omitempty"`
-	Position    float64   `json:"position,omitempty"`
-	Duration    float64   `json:"duration,omitempty"`
-	Updated     time.Time `json:"updated,omitempty"`
+	Key               string    `json:"key"`
+	SiteID            string    `json:"site_id,omitempty"`
+	VideoID           string    `json:"video_id,omitempty"`
+	Title             string    `json:"title"`
+	Poster            string    `json:"poster,omitempty"`
+	EpisodeName       string    `json:"episode_name,omitempty"`
+	Episode           int       `json:"episode,omitempty"`
+	AvailableEpisodes int       `json:"available_episodes,omitempty"`
+	Position          float64   `json:"position,omitempty"`
+	Duration          float64   `json:"duration,omitempty"`
+	Updated           time.Time `json:"updated,omitempty"`
 }
 
 type Skip struct {

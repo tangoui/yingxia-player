@@ -15,6 +15,7 @@ import (
 
 	"github.com/tangoui/tango"
 	"github.com/tangoui/tango/service/paths"
+	"github.com/tangoui/tango/sys/autostart"
 	"github.com/tangoui/tango/sys/clipboard"
 	"github.com/tangoui/tango/sys/dialog"
 	"github.com/tangoui/tango/sys/menu"
@@ -27,7 +28,9 @@ const applicationID = "com.yingxia.desktop"
 
 func main() {
 	dataFile := flag.String("data", "", "path to Yingxia's local settings and history")
+	flag.Bool(autostart.LoginArg[2:], false, "started at login")
 	flag.Parse()
+	customData := *dataFile != ""
 	if *dataFile == "" {
 		dir, err := paths.Data(applicationID)
 		if err != nil {
@@ -54,6 +57,9 @@ func main() {
 		}
 		view.Video = playback.New(app, runner.Invalidate)
 		service := newCatalogue(view, runner.Post)
+		installLoginSettings(view, loginOptions(*dataFile, customData))
+		showWindow := installCloseBehavior(app, surface, view)
+		service.setupFollowing(app, showWindow)
 		view.Actions.Copy = func(value string) error { return clipboard.WriteText(app, value) }
 		view.Actions.Pin = func() {
 			appearance := surface.Appearance()
@@ -130,6 +136,8 @@ func main() {
 func installMenu(app *tango.App, runner *ui.Runner, view *appui.App) {
 	keys := view.Bindings()
 	m := menu.New()
+	application := m.Submenu("影匣")
+	application.Role(menu.Quit)
 	file := m.Submenu("文件")
 	file.Add("打开文件…", func() { view.Shortcut("open"); runner.Invalidate() }).Accelerator = keys["open"]
 	file.Add("搜索…", func() { view.Shortcut("search"); runner.Invalidate() }).Accelerator = keys["search"]

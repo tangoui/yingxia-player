@@ -14,6 +14,8 @@ import (
 //go:embed assets/lightbox.png
 var lightboxPNG []byte
 
+func BrandPNG() []byte { return bytes.Clone(lightboxPNG) }
+
 var lightboxLogo = func() image.Image {
 	img, err := png.Decode(bytes.NewReader(lightboxPNG))
 	if err != nil {

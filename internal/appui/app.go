@@ -72,6 +72,10 @@ type Actions struct {
 	Choose       func(kind string)
 	FullScreen   func(bool)
 	Theme        func(light bool, accent string)
+	CloseWindow  func()
+	LoginStatus  func() (bool, error)
+	Login        func(bool) error
+	Follow       func()
 }
 
 type SourceHealth struct {
@@ -134,6 +138,7 @@ type App struct {
 	toastUntil                      time.Time
 	resultCategory, rankCategory    string
 	playbackGeneration              uint64
+	loginStatus                     *bool
 }
 
 func New(s *store.Store) *App {
@@ -562,9 +567,18 @@ func (a *App) desktopTitleBar(c *ui.Context) *ui.TitleBarW {
 	bar := ui.TitleBar(c).Controls(ui.WindowControlsCaption)
 	if a.captionFrame != nil {
 		bar.Frame(a.captionFrame)
+	} else if frame, ok := c.Window().(ui.WindowFrame); ok && a.Actions.CloseWindow != nil {
+		bar.Frame(closeWindowFrame{WindowFrame: frame, close: a.Actions.CloseWindow})
 	}
 	return bar
 }
+
+type closeWindowFrame struct {
+	ui.WindowFrame
+	close func()
+}
+
+func (f closeWindowFrame) CloseWindow() { f.close() }
 
 func (a *App) topNavigation(c *ui.Context) {
 	ui.Row(c, func() {

@@ -152,7 +152,10 @@ func (a *App) option(key, fallback string) string {
 }
 
 func (a *App) SetOption(key, value string) {
-	a.Update(func(s *store.State) { s.Preferences.Options[key] = value })
+	if a.Update(func(s *store.State) { s.Preferences.Options[key] = value }) &&
+		key == "追剧更新通知" && a.Actions.Follow != nil {
+		a.Actions.Follow()
+	}
 }
 
 func (a *App) toggle(c *ui.Context, title, desc string, initial bool) {
@@ -262,7 +265,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 				a.SetOption("关闭主窗口时", value)
 			})
 		})
-		a.toggle(c, "开机自动启动", "", false)
+		a.settingsLogin(c)
 		a.toggle(c, "追剧更新通知", "有新集时发系统通知，点击直接打开该剧", true)
 		a.choices(c, "语言", "", false, "简体中文", "繁體中文", "English")
 	case "play":
@@ -400,6 +403,35 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		a.row(c, "开源许可", "界面框架 Tango 与图标库 Lucide", nil)
 		a.row(c, "免责声明", "影匣是桌面播放器。片源由使用者提供，请只使用你有权访问的内容。", nil)
 	}
+}
+
+func (a *App) HideWhenClosed() bool {
+	return a.option("关闭主窗口时", "退出应用") == "隐藏到托盘"
+}
+
+func (a *App) settingsLogin(c *ui.Context) {
+	const label = "开机自动启动"
+	if a.Preview || a.Actions.Login == nil {
+		a.toggle(c, label, "", false)
+		return
+	}
+	if a.loginStatus == nil {
+		enabled, _ := a.Actions.LoginStatus()
+		a.loginStatus = &enabled
+	}
+	a.row(c, label, "", func() {
+		value := *a.loginStatus
+		if !a.toggleSwitch(c, label, &value, a.p.border) {
+			return
+		}
+		if err := a.Actions.Login(value); err != nil {
+			a.Message(err.Error())
+			return
+		}
+		*a.loginStatus = value
+		a.SetOption(label, strconv.FormatBool(value))
+		c.Invalidate()
+	})
 }
 
 func (a *App) optionInput(c *ui.Context, key, desc, placeholder string) {

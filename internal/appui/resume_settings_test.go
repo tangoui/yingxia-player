@@ -40,6 +40,11 @@ func TestRememberPlaybackProgress(t *testing.T) {
 	if view.Player.episode != 0 || view.Player.position != 0 {
 		t.Errorf("disabled, cold: episode %d position %v", view.Player.episode, view.Player.position)
 	}
+	view.Navigate("history")
+	view.openEntry(movie, entry)
+	if view.Player.episode != 0 || view.Player.position != 0 {
+		t.Errorf("disabled, history page: episode %d position %v", view.Player.episode, view.Player.position)
+	}
 	if got := view.playbackHistory(entry.Key); got != entry {
 		t.Errorf("history changed: %+v", got)
 	}
