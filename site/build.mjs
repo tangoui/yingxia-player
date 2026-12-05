@@ -126,9 +126,14 @@ async function render(page) {
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="${href(locale.prefix)}"><img src="${href(assets.get('icon.png'))}" width="32" height="32" alt="">${locale.brand}</a>
-      <div class="doc-search" role="search"><input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}" data-index="${href('assets/search-' + locale.id + '.json')}"><div class="results" hidden></div></div>
-      <a href="${repository}">GitHub ↗</a>
-      <nav class="languages" aria-label="${locale.languageLabel}">${languages}</nav>
+      <div class="doc-search" role="search"><svg class="search-glyph" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}" data-index="${href('assets/search-' + locale.id + '.json')}"><div class="results" hidden></div></div>
+      <div class="header-tools">
+        <details class="language-picker">
+          <summary aria-label="${locale.languageLabel}: ${locale.name}">${locale.name}</summary>
+          <nav class="languages" aria-label="${locale.languageLabel}">${languages}</nav>
+        </details>
+        <a href="${repository}">GitHub ↗</a>
+      </div>
     </div>
   </header>
   <div class="layout">
