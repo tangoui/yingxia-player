@@ -38,4 +38,11 @@ func TestWindowShortcutsWithoutMenu(t *testing.T) {
 	if active["CmdOrCtrl+K"] != nil || active["CmdOrCtrl+Shift+K"] == nil {
 		t.Fatal("search shortcut was not replaced by the configured binding")
 	}
+	remove()
+	view.State.Preferences.Keys["search"] = ""
+	remove = installWindowShortcuts(view, invalidate, bind)
+	defer remove()
+	if len(active) != 1 || active["CmdOrCtrl+O"] == nil {
+		t.Fatalf("cleared search shortcut should be unregistered: %v", active)
+	}
 }

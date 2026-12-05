@@ -11,7 +11,10 @@ import (
 	"github.com/tangoui/yingxia-player/internal/store"
 
 	"github.com/tangoui/tango/ui"
+	"github.com/tangoui/tango/ui/a11y"
 	"github.com/tangoui/tango/ui/geom"
+	"github.com/tangoui/tango/ui/icon"
+	"github.com/tangoui/tango/ui/input"
 	"github.com/tangoui/tango/ui/layout"
 	"github.com/tangoui/tango/ui/paint"
 	"github.com/tangoui/tango/ui/text"
@@ -36,7 +39,7 @@ var bindings = []keyBinding{
 }
 
 func (a *App) binding(k keyBinding) string {
-	if custom := a.State.Preferences.Keys[k.id]; custom != "" {
+	if custom, ok := a.State.Preferences.Keys[k.id]; ok {
 		return custom
 	}
 	return k.value
@@ -551,7 +554,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 							label(c, item.title, 13, a.p.text).Ellipsis()
 							ui.Spacer(c)
 							for _, binding := range item.keys {
-								a.shortcutInput(c, binding)
+								ui.Key(c, binding.id, func() { a.shortcutInput(c, binding) })
 							}
 							foreground := theme.Color{}
 							if hover {
@@ -571,27 +574,93 @@ func (a *App) shortcutInput(c *ui.Context, binding keyBinding) {
 	key := a.binding(binding)
 	caps := ui.ShortcutKeys(key)
 	style := c.TextStyle(c.Theme.FontSizeSM, text.Medium)
-	width := float32(20)
+	const padding, gap, clearSize = 3, 4, 18
+	width := float32(2 * padding)
 	for i, cap := range caps {
 		if i > 0 {
-			width += 4
+			width += gap
 		}
 		width += max(20, float32(math.Ceil(float64(text.Width(cap, style))))+8)
 	}
-	ui.ConfigProvider(c).Components(theme.Components{
-		Input: theme.InputToken{
-			Alias: theme.Alias{ColorBorder: theme.Transparent},
-			Bg:    theme.Transparent, HoverBg: theme.Transparent, ActiveBg: a.p.panel,
-			HoverBorderColor: theme.Transparent, ActiveBorderColor: a.p.accent,
-		},
-	}).Body(func() {
-		if ui.HotkeyInput(c, &key).Size(ui.Small).Width(width).AllowBare(true).A11yLabel(binding.label).Changed() {
-			a.Update(func(s *store.State) { s.Preferences.Keys[binding.id] = key })
-			if a.Actions.Keys != nil {
-				a.Actions.Keys()
+	group := ui.Div(c, layout.Dir(layout.Row), layout.Middle(), layout.Shrink(0))
+	hovered := group.Hovered()
+	group.Body(func() {
+		field := ui.Div(c, layout.Dir(layout.Stack), layout.Shrink(0)).Semantics(a11y.RoleTextbox, binding.label)
+		field.A11y(func(n *a11y.Node) {
+			n.Value = ui.ShortcutLabel(key)
+			n.States |= a11y.Focusable | a11y.ReadOnly
+			n.Actions |= a11y.Focus
+			if key == "" {
+				n.Placeholder = "未设置"
+			}
+		})
+		var recorder *ui.HotkeyInputW
+		var recorded string
+		field.Body(func() {
+			// Keep the recorder's value transient. The settings page owns the
+			// displayed binding and the clear button, while Tango captures keys.
+			ui.Div(c).A11yHidden().Body(func() {
+				ui.ConfigProvider(c).Components(theme.Components{
+					Input: theme.InputToken{
+						Alias: theme.Alias{ColorBorder: theme.Transparent},
+						Bg:    theme.Transparent, HoverBg: theme.Transparent, ActiveBg: a.p.panel,
+						HoverBorderColor: theme.Transparent, ActiveBorderColor: a.p.accent,
+					},
+				}).Body(func() {
+					placeholder := " "
+					if key == "" {
+						placeholder = "—"
+					}
+					recorder = ui.HotkeyInput(c, &recorded).Size(ui.Small).Width(max(26, width)).AllowBare(true).Placeholder(placeholder)
+				})
+			})
+			// Build inside the hidden subtree above before adding the keycaps.
+			if !recorder.Recording() {
+				ui.Row(c, func() {
+					for _, cap := range caps {
+						ui.Kbd(c, cap).A11yHidden()
+					}
+				}, layout.Abs(padding, 0, layout.Unset, 0), layout.Middle(), layout.Gap(gap))
+			}
+		})
+		id := recorder.ID()
+		if action, _, ok := c.A11yAction(field.ID()); ok && action == a11y.Focus {
+			c.SetFocus(id)
+		}
+		if recorder.Changed() {
+			a.setShortcut(binding, recorded)
+		} else if c.WindowFocused() && key != "" {
+			for _, event := range c.EventsFor(id) {
+				if k, ok := event.(input.KeyEvent); ok && k.Down && k.Mods == 0 && (k.Key == input.KeyBackspace || k.Key == input.KeyDelete) {
+					a.setShortcut(binding, "")
+					c.Invalidate()
+					break
+				}
+			}
+		}
+		clear := ui.Div(c, layout.Size(clearSize, clearSize), layout.Shrink(0), layout.Center()).Radius(4)
+		focused := c.WindowFocused() && (c.Focused() == id || c.Focused() == clear.ID())
+		if key != "" && (hovered || focused) {
+			hit := buttonBox(clear, "清除快捷键（"+binding.label+"）")
+			if hit.FocusVisible {
+				clear.Border(1, a.p.accent)
+			}
+			clear.Body(func() { ui.Icon(c, icon.CloseFilled).Size(12).Color(a.p.subtle) })
+			if hit.Clicked {
+				a.setShortcut(binding, "")
+				c.SetFocus(id)
 			}
 		}
 	})
+}
+
+func (a *App) setShortcut(binding keyBinding, key string) {
+	if a.binding(binding) == key {
+		return
+	}
+	if a.Update(func(s *store.State) { s.Preferences.Keys[binding.id] = key }) && a.Actions.Keys != nil {
+		a.Actions.Keys()
+	}
 }
 
 func (a *App) Bindings() map[string]string {

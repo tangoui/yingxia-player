@@ -142,7 +142,11 @@ func installWindowShortcuts(view *appui.App, invalidate func(), bind func(string
 	keys := view.Bindings()
 	var remove []func()
 	for _, command := range []string{"open", "search"} {
-		unbind, err := bind(keys[command], func() {
+		accelerator := keys[command]
+		if accelerator == "" {
+			continue
+		}
+		unbind, err := bind(accelerator, func() {
 			view.Shortcut(command)
 			invalidate()
 		})
