@@ -8,7 +8,7 @@ const output = process.argv[2]
 assert(output, 'Usage: npm run check -- <output-directory>')
 const languages = [['zh-Hans', ''], ['zh-Hant', 'zh-hant/'], ['en', 'en/']]
 const sections = ['', 'guide/', 'build/', 'troubleshooting/', 'demo-credits/']
-const assets = ['.nojekyll', 'assets/LICENSE.txt', 'assets/icon.png', 'assets/style.css']
+const assets = ['.nojekyll', 'assets/LICENSE.txt', 'assets/icon.png', 'assets/style.css', 'assets/search.js', ...languages.map(([lang]) => `assets/search-${lang}.json`)]
 const pages = new Map()
 const links = []
 
@@ -80,3 +80,13 @@ for (const [file, route, href] of links) {
   localLinks++
 }
 console.log(`Checked ${pages.size} localized pages, ${localLinks} local links and anchors, and ${assets.length} static files.`)
+
+for (const [lang, prefix] of languages) {
+  const index = JSON.parse(await readFile(path.join(output, `assets/search-${lang}.json`), 'utf8'))
+  assert(index.length >= sections.length)
+  for (const item of index) {
+    const u = new URL(item.url, base)
+    const route = u.pathname.slice(new URL(base).pathname.length)
+    assert(sections.some(section => route === prefix + section) && pages.get(route)?.has(u.hash.slice(1)) && item.text.trim())
+  }
+}

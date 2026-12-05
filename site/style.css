@@ -59,3 +59,7 @@ blockquote { margin: 1rem 0; padding: .1rem .9rem; border-inline-start: 3px soli
   h1 { font-size: 1.65rem; }
   th, td { padding: .35rem; }
 }
+.doc-search { position: relative; max-width: 100%; }
+.doc-search input { width: 16rem; max-width: 100%; padding: .45rem .7rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--surface); color: var(--text); font: inherit; }
+.results { position: absolute; top: 100%; left: 0; z-index: 2; width: min(22rem, 100%); padding: .5rem; max-height: 55vh; overflow: auto; background: var(--background); border: 1px solid var(--border); }
+.results a { display: block; padding: .35rem; }

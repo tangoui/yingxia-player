@@ -1,6 +1,6 @@
 # Yingxia (影匣)
 
-[简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English** · [Documentation site](https://tangoui.github.io/yingxia-player/en/)
+[简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English** · [Documentation site](https://tangoui.github.io/yingxia-player/en/) · [GitHub repository](https://github.com/tangoui/yingxia-player)
 
 Yingxia is an open-source desktop media player for macOS, Windows, and Linux. Tango provides its interface and libmpv handles playback. [Tango](https://github.com/tangoui/tango) · [mpv](https://mpv.io/)
 

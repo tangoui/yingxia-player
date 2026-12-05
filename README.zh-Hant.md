@@ -1,6 +1,6 @@
 # 影匣
 
-[简体中文](README.md) · **繁體中文** · [English](README.en.md) · [線上文件](https://tangoui.github.io/yingxia-player/zh-hant/)
+[简体中文](README.md) · **繁體中文** · [English](README.en.md) · [線上文件](https://tangoui.github.io/yingxia-player/zh-hant/) · [GitHub 儲存庫](https://github.com/tangoui/yingxia-player)
 
 影匣是支援 macOS、Windows 和 Linux 的開放原始碼桌面媒體播放器。介面由 Tango 繪製，媒體由 libmpv 播放。[Tango](https://github.com/tangoui/tango) · [mpv](https://mpv.io/)
 

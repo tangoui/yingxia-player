@@ -71,6 +71,7 @@ async function updateLinks(tokens, source) {
   }
 }
 
+const indexes = new Map()
 async function render(page) {
   const { locale, route, source, section } = page
   const environment = {}
@@ -82,6 +83,20 @@ async function render(page) {
     tokens.splice(3, 3)
     if (tokens[4]?.type === 'inline' && tokens[4].content.startsWith('[')) tokens.splice(3, 3)
   }
+  const entries = []
+  let entry
+  for (const [i, token] of tokens.entries()) {
+    if (token.type === 'heading_open') {
+      const id = `section-${entries.length + 1}`
+      token.attrSet('id', id)
+      entry = { title: tokens[i + 1].content, page: locale.navigation[sections.indexOf(section)], url: href(route) + '#' + id, text: '' }
+      entries.push(entry)
+    } else if (entry && token.type === 'inline') {
+      entry.text += ' ' + (token.children ?? []).map(child => child.content).join('')
+    } else if (entry && ['code_block', 'fence'].includes(token.type)) entry.text += ' ' + token.content
+  }
+  indexes.set(page, entries)
+  const searchLabel = { 'zh-Hans': '搜索文档', 'zh-Hant': '搜尋文件', en: 'Search documentation' }[locale.id]
   const body = markdown.renderer.render(tokens, markdown.options, environment)
   const nav = sections.map((item, index) => {
     const current = item === section ? ' aria-current="page"' : ''
@@ -111,6 +126,8 @@ async function render(page) {
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="${href(locale.prefix)}"><img src="${href(assets.get('icon.png'))}" width="32" height="32" alt="">${locale.brand}</a>
+      <div class="doc-search" role="search"><input type="search" aria-label="${searchLabel}" placeholder="${searchLabel}" data-index="${href('assets/search-' + locale.id + '.json')}"><div class="results" hidden></div></div>
+      <a href="${repository}">GitHub ↗</a>
       <nav class="languages" aria-label="${locale.languageLabel}">${languages}</nav>
     </div>
   </header>
@@ -120,6 +137,7 @@ async function render(page) {
       ${body}
     </main>
   </div>
+<script defer src="${href('assets/search.js')}"></script>
 </body>
 </html>
 `
@@ -132,6 +150,8 @@ await mkdir(output)
 await mkdir(path.join(output, 'assets'))
 for (const [source, target] of assets) await copyFile(path.join(root, source), path.join(output, target))
 await copyFile(new URL('style.css', import.meta.url), path.join(output, 'assets/style.css'))
+await copyFile(new URL('search.js', import.meta.url), path.join(output, 'assets/search.js'))
+for (const locale of locales) await writeFile(path.join(output, `assets/search-${locale.id}.json`), JSON.stringify(pages.filter(page => page.locale === locale).flatMap(page => indexes.get(page))))
 await writeFile(path.join(output, '.nojekyll'), '')
 for (const [index, page] of pages.entries()) {
   const folder = path.join(output, page.route)
