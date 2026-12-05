@@ -22,7 +22,7 @@ import (
 func (a *App) welcome(c *ui.Context) {
 	a.observeBounds(".welcome", ui.Column(c, func() {
 		a.mark(c, 84, 24)
-		label(c, "欢迎使用影匣", 32, a.p.text).Weight(text.Weight(800)).LineHeight(45).Layout(layout.Margin(geom.Insets{Top: 26}))
+		label(c, tr(c, "欢迎使用影匣"), 32, a.p.text).Weight(text.Weight(800)).LineHeight(45).Layout(layout.Margin(geom.Insets{Top: 26}))
 		intro := "本地视频即开即播。导入你自己的片源后，可以跨站搜索、追剧和看直播。"
 		label(c, intro, 14, a.p.muted).LineHeight(23.8).
 			Layout(layout.Margin(geom.Insets{Top: 12}))
@@ -70,9 +70,9 @@ func (a *App) welcome(c *ui.Context) {
 		}, layout.Gap(16)))
 		ui.Row(c, func() {
 			ui.Icon(c, iconShield).Size(15).Color(a.p.subtle)
-			label(c, "影匣不内置任何片源，配置、历史和追剧只保存在本机", 12, a.p.subtle).NoWrap()
+			label(c, tr(c, "影匣不内置任何片源，配置、历史和追剧只保存在本机"), 12, a.p.subtle).NoWrap()
 		}, layout.Gap(6), layout.Middle(), layout.Margin(geom.Insets{Top: 36, Bottom: 14}))
-		skip := ui.Link(c, "稍后再说，先逛逛首页")
+		skip := ui.Link(c, tr(c, "稍后再说，先逛逛首页"))
 		skip.Size(13).Color(a.p.muted).Underline()
 		if skip.Clicked() {
 			a.Navigate("home")
@@ -89,7 +89,7 @@ func (a *App) choose(kind string) {
 
 func (a *App) collection(c *ui.Context) {
 	history := a.Page == "history"
-	title, summary, entries := "追剧", fmt.Sprintf("%d 部", len(a.State.Following)), a.State.Following
+	title, summary, entries := "追剧", a.Format("%d 部", len(a.State.Following)), a.State.Following
 	if a.Preview {
 		summary += " · 4 部有更新"
 	}
@@ -107,7 +107,7 @@ func (a *App) collection(c *ui.Context) {
 		}
 	})
 	if len(entries) == 0 {
-		a.empty(c, "暂无"+title+"记录")
+		a.empty(c, a.Format("暂无%s记录", a.Text(title)))
 		return
 	}
 	lastDate := ""
@@ -135,13 +135,13 @@ func (a *App) collection(c *ui.Context) {
 			episode := e.Episode + 1
 			unread := 0
 			cta := "继续观看"
-			detail := fmt.Sprintf("第 %d 集 · %s", episode, e.Updated.Format("15:04"))
+			detail := a.Format("第 %d 集 · %s", episode, e.Updated.Format("15:04"))
 			if a.Preview {
 				episode = e.Episode
 			}
 			if history {
-				status := fmt.Sprintf("看到 %.0f%%", m.Progress*100)
-				episodeText := fmt.Sprintf("第 %d 集", episode)
+				status := a.Format("看到 %.0f%%", m.Progress*100)
+				episodeText := a.Format("第 %d 集", episode)
 				if m.Category == "电影" {
 					episodeText = "电影"
 				}
@@ -155,13 +155,13 @@ func (a *App) collection(c *ui.Context) {
 				}
 			} else if a.Preview {
 				unread = []int{2, 1, 1, 0, 0}[i%5]
-				detail = fmt.Sprintf("看到第 %d 集 · 更新至第 %.0f 集 · %s", episode, e.Duration,
+				detail = a.Format("看到第 %d 集 · 更新至第 %.0f 集 · %s", episode, e.Duration,
 					[]string{"今天 20:00 更新 2 集", "周四 22:00 更新", "今天 23:30 更新", "已追平", "周六更新"}[i%5])
 				if unread > 0 {
-					cta = fmt.Sprintf("看第 %d 集", episode+1)
+					cta = a.Format("看第 %d 集", episode+1)
 				}
 			} else if e.AvailableEpisodes > 0 {
-				detail = fmt.Sprintf("更新至第 %d 集", e.AvailableEpisodes)
+				detail = a.Format("更新至第 %d 集", e.AvailableEpisodes)
 			}
 			row.Body(func() {
 				a.art(c, m, true, true, layout.Size(150, 84.375))
@@ -170,11 +170,11 @@ func (a *App) collection(c *ui.Context) {
 						label(c, e.Title, 15, a.p.text).LineHeight(21).Weight(text.Semibold).Ellipsis()
 						if unread > 0 {
 							ui.Div(c, layout.PadVH(2, 6)).Bg(hex(0xff4d4f)).Radius(5).Body(func() {
-								heading(c, fmt.Sprintf("+%d 新集", unread), 10.5, white).LineHeight(15).NoWrap()
+								heading(c, a.Format("+%d 新集", unread), 10.5, white).LineHeight(15).NoWrap()
 							})
 						}
 					}, layout.Gap(8), layout.Middle())
-					label(c, detail, 12, a.p.subtle).LineHeight(17).Ellipsis()
+					label(c, tr(c, detail), 12, a.p.subtle).LineHeight(17).Ellipsis()
 					ui.Div(c, layout.Size(260, 4), layout.Dir(layout.Stack), layout.Margin(geom.Insets{Top: 4})).Radius(2).Bg(a.p.field).Body(func() {
 						ui.Div(c, layout.Abs(0, 0, layout.Unset, 0), layout.W(m.Progress*260)).Radius(2).Bg(a.p.accent)
 					})
@@ -292,7 +292,7 @@ func (a *App) sources(c *ui.Context) {
 						label(c, src.Name, 14.5, a.p.text).LineHeight(19).Weight(text.Semibold).Ellipsis()
 						if src.Enabled {
 							ui.Div(c, layout.PadVH(2, 7)).Bg(opacity(a.p.accent, 46)).Radius(5).Body(func() {
-								heading(c, "使用中", 10.5, a.p.accent).NoWrap()
+								heading(c, tr(c, "使用中"), 10.5, a.p.accent).NoWrap()
 							})
 						}
 					}, layout.Gap(8), layout.Middle())
@@ -317,7 +317,7 @@ func (a *App) sources(c *ui.Context) {
 					if src.Kind == "live" {
 						unit = "频道"
 					}
-					status := fmt.Sprintf("%d/%d %s可用", h.OK, h.Total, unit)
+					status := a.Format("%d/%d %s可用", h.OK, h.Total, unit)
 					if h.Error != "" {
 						status = h.Error
 					}
@@ -350,12 +350,12 @@ func (a *App) sources(c *ui.Context) {
 	}
 	ui.Div(c, layout.Dir(layout.Row), layout.PadVH(14, 16), layout.Gap(10), layout.Margin(geom.Insets{Top: 16})).Radius(12).Bg(a.p.field).Body(func() {
 		ui.Icon(c, iconInfo).Size(18).Color(a.p.muted)
-		label(c, "影匣不内置任何片源，也不提供默认配置。导入的配置、观看历史和追剧数据只保存在本机，不会上传。请只使用你有权访问的内容。", 12.5, a.p.muted).LineHeight(21.25)
+		label(c, tr(c, "影匣不内置任何片源，也不提供默认配置。导入的配置、观看历史和追剧数据只保存在本机，不会上传。请只使用你有权访问的内容。"), 12.5, a.p.muted).LineHeight(21.25)
 	})
 }
 
 func (a *App) local(c *ui.Context) {
-	a.pageHead(c, "本地视频", "双击文件、拖进窗口或 "+ui.ShortcutLabel("CmdOrCtrl+O")+" 都能直接播放", func() {
+	a.pageHead(c, "本地视频", a.Format("双击文件、拖进窗口或 %s 都能直接播放", ui.ShortcutLabel(a.Bindings()["open"])), func() {
 		if a.action(c, "打开链接", iconLink, false) {
 			a.openModal("link")
 			c.Invalidate()
@@ -528,7 +528,7 @@ func (a *App) localCard(c *ui.Context, index int, width float32) {
 					if movie.Progress >= 1 {
 						status = "已看完"
 					} else if movie.Progress > 0 {
-						status = fmt.Sprintf("看到 %.0f%%", movie.Progress*100)
+						status = a.Format("看到 %.0f%%", movie.Progress*100)
 					}
 					details = sizes[index] + " · " + status
 					if index != 3 {
@@ -595,11 +595,11 @@ func (a *App) live(c *ui.Context) {
 				}
 			}
 			ui.Spacer(c)
-			label(c, "直播源来自你导入的 M3U 列表", 11, a.p.subtle).LineHeight(17.6).Layout(layout.Margin(geom.Insets{Left: 6, Right: 6, Top: 10, Bottom: 10}))
+			label(c, tr(c, "直播源来自你导入的 M3U 列表"), 11, a.p.subtle).LineHeight(17.6).Layout(layout.Margin(geom.Insets{Left: 6, Right: 6, Top: 10, Bottom: 10}))
 		})
 		a.measuredBox(c, ".lchans", layout.W(260), layout.Padding(geom.Insets{Top: 11, Left: 9, Right: 9, Bottom: 9}),
 			layout.Shrink(0), layout.Gap(10)).Radius(14).Bg(a.p.panel).Border(1, a.p.line).Body(func() {
-			ui.Input(c, &a.liveQuery).Placeholder("搜索频道").Prefix(iconSearch).A11yLabel("搜索频道").NoBorder().
+			ui.Input(c, &a.liveQuery).Placeholder(tr(c, "搜索频道")).Prefix(iconSearch).A11yLabel(tr(c, "搜索频道")).NoBorder().
 				Layout(layout.H(32), layout.Margin(geom.Insets{Left: 2, Right: 2})).Changed()
 			ui.Scroll(c, func() {
 				for i, item := range demoChannels {
@@ -619,7 +619,7 @@ func (a *App) live(c *ui.Context) {
 						}).Body(func() { label(c, item.group, 12, white).Weight(text.Weight(800)) })
 						ui.Column(c, func() {
 							heading(c, item.title, 13, a.p.text).LineHeight(18)
-							label(c, "正在播："+item.programme, 11, a.p.subtle).LineHeight(15).
+							label(c, tr(c, "正在播：")+item.programme, 11, a.p.subtle).LineHeight(15).
 								Ellipsis().Layout(layout.MaxW(150), layout.Margin(geom.Insets{Top: 3}))
 						}, layout.Grow(1), layout.MinW(0))
 						star := ui.Div(c, layout.Size(18, 18), layout.Center(), layout.Shrink(0))
@@ -629,7 +629,7 @@ func (a *App) live(c *ui.Context) {
 								color = hex(0xffc14d)
 							}
 							star.Body(func() { ui.Icon(c, iconStar).Size(18).Color(color) })
-							if buttonBox(star, "收藏 "+item.title).Clicked {
+							if buttonBox(star, tr(c, "收藏 ")+item.title).Clicked {
 								a.liveStars[i] = !a.liveStars[i]
 								c.Invalidate()
 							}
@@ -669,7 +669,7 @@ func (a *App) live(c *ui.Context) {
 						}
 					}
 					ui.Spacer(c)
-					label(c, "节目单 · XMLTV", 12, a.p.subtle)
+					label(c, tr(c, "节目单 · XMLTV"), 12, a.p.subtle)
 				}, layout.Middle(), layout.Gap(6), layout.PadVH(8, 4))
 				for i, programme := range []string{"整点新闻", "城市之窗", "新闻联播", current.programme, "晚间新闻", "深夜剧场", "重播精选"} {
 					b := ui.Div(c, layout.Dir(layout.Row), layout.H(40), layout.Middle(), layout.PadVH(0, 8), layout.Gap(14)).Radius(9)
@@ -693,7 +693,7 @@ func (a *App) live(c *ui.Context) {
 							}
 						}, layout.Gap(6), layout.Grow(1), layout.MinW(0))
 						if i == 3 {
-							ui.Div(c, layout.PadVH(2, 6)).Radius(4).Bg(a.p.accent).Body(func() { heading(c, "直播中", 10, a.p.ink).NoWrap() })
+							ui.Div(c, layout.PadVH(2, 6)).Radius(4).Bg(a.p.accent).Body(func() { heading(c, tr(c, "直播中"), 10, a.p.ink).NoWrap() })
 						} else {
 							caption := map[bool]string{true: "回看", false: "预约"}[i < 3]
 							b := ui.Div(c, layout.PadVH(2, 8)).Border(1, a.p.border).Radius(5)

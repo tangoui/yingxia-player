@@ -78,6 +78,7 @@ type Actions struct {
 	Login        func(bool) error
 	HTTPClient   func() (*http.Client, error)
 	Follow       func()
+	Language     func()
 }
 
 type SourceHealth struct {
@@ -271,6 +272,10 @@ func (a *App) runSearch(q string) {
 }
 
 func (a *App) Draw(c *ui.Context) {
+	ui.ConfigProvider(c).Locale(a.Locale()).Body(func() { a.draw(c) })
+}
+
+func (a *App) draw(c *ui.Context) {
 	prefs := a.State.Preferences
 	light := prefs.Theme == "light" || prefs.Theme == "system" && !c.Theme.Dark
 	a.p = colors(light, prefs.Accent)
@@ -321,7 +326,7 @@ func (a *App) Draw(c *ui.Context) {
 		if c.Now().Before(a.toastUntil) {
 			ui.Overlay(c, ui.OverlayOptions{Place: ui.ScreenCenter, ShiftY: c.Size().H/2 - 54}, func() {
 				ui.Div(c, layout.PadVH(11, 18)).Radius(12).Bg(hex(0x181a20)).Border(1, opacity(white, 20)).Body(func() {
-					label(c, a.Toast, 13, white)
+					label(c, tr(c, a.Toast), 13, white)
 				})
 			})
 			c.WakeAt(a.toastUntil)
@@ -391,6 +396,7 @@ func (a *App) action(c *ui.Context, s string, ic *icon.Icon, primary bool) bool 
 }
 
 func (a *App) styledAction(c *ui.Context, s string, ic *icon.Icon, kind actionKind, large, disabled bool) bool {
+	s = tr(c, s)
 	height, padding, font, iconSize := float32(32), float32(14), float32(12.5), float32(18)
 	if large {
 		height, padding, font = 42, 22, 14
@@ -466,6 +472,7 @@ func buttonBox(box *ui.Box, name string) ui.Interaction {
 }
 
 func (a *App) iconButton(c *ui.Context, ic *icon.Icon, name string, size float32, col theme.Color) bool {
+	name = tr(c, name)
 	box := ui.Div(c, layout.Size(size, size), layout.Shrink(0), layout.Center()).Radius(10)
 	interaction := buttonBox(box, name)
 	if interaction.Hovered || interaction.FocusVisible {
@@ -477,13 +484,13 @@ func (a *App) iconButton(c *ui.Context, ic *icon.Icon, name string, size float32
 
 func (a *App) navRow(c *ui.Context, item navItem) {
 	if item.page == "" {
-		ui.Div(c, layout.Padding(geom.Insets{Top: 14, Left: 10, Bottom: 6})).Body(func() { label(c, item.title, 11, a.p.subtle).LetterSpacing(1) })
+		ui.Div(c, layout.Padding(geom.Insets{Top: 14, Left: 10, Bottom: 6})).Body(func() { label(c, tr(c, item.title), 11, a.p.subtle).LetterSpacing(1) })
 		return
 	}
 	ui.Key(c, item.page, func() {
 		row := a.measuredBox(c, ".nav button", layout.Dir(layout.Row), layout.H(38), layout.Middle(), layout.Gap(11), layout.PadVH(0, 12)).Radius(10)
 		col, weight := a.p.muted, text.Regular
-		interaction := buttonBox(row, item.title)
+		interaction := buttonBox(row, tr(c, item.title))
 		if a.Page == item.page {
 			col, weight = a.p.accent, text.Semibold
 			row.Bg(opacity(col, 36))
@@ -496,7 +503,7 @@ func (a *App) navRow(c *ui.Context, item navItem) {
 		}
 		row.Body(func() {
 			ui.Icon(c, item.icon).Size(18).Color(col)
-			label(c, item.title, 13, col).Weight(weight)
+			label(c, tr(c, item.title), 13, col).Weight(weight)
 			if a.Preview && item.page == "follow" {
 				ui.Spacer(c)
 				ui.Div(c, layout.Size(18, 18), layout.Center()).Bg(a.p.accent).Radius(9).Body(func() { heading(c, "3", 10, a.p.ink) })
@@ -522,7 +529,7 @@ func (a *App) sidebar(c *ui.Context) {
 		a.observeBounds(".brand", ui.Row(c, func() {
 			a.mark(c, 30, 9)
 			ui.Column(c, func() {
-				heading(c, "影匣", 17, a.p.text).LetterSpacing(2).LineHeight(23)
+				heading(c, tr(c, "影匣"), 17, a.p.text).LetterSpacing(2).LineHeight(23)
 				label(c, "YINGXIA", 10, a.p.subtle).LetterSpacing(1).LineHeight(13).Layout(layout.Margin(geom.Insets{Top: 1}))
 			})
 		}, layout.Middle(), layout.Gap(10), layout.Padding(geom.Insets{Left: 8, Bottom: 16})))
@@ -598,7 +605,7 @@ func (a *App) topNavigation(c *ui.Context) {
 
 func (a *App) topSearch(c *ui.Context) {
 	bar := a.measuredBox(c, ".search", layout.Dir(layout.Row), layout.Size(420, 36), layout.Shrink(1), layout.Middle(), layout.PadSE(0, 15, 7), layout.Gap(8)).Radius(18).Bg(a.p.field).Border(1, a.p.line)
-	hit := buttonBox(bar, "搜索影片、演员、类型")
+	hit := buttonBox(bar, tr(c, "搜索影片、演员、类型"))
 	if hit.Hovered || hit.FocusVisible {
 		bar.Border(1, a.p.border)
 	}
@@ -608,9 +615,9 @@ func (a *App) topSearch(c *ui.Context) {
 		if len(a.Recommended) > 0 {
 			hint = a.Recommended[a.hero%len(a.Recommended)].Title
 		} else if !a.Preview {
-			hint = "影片、演员、类型"
+			hint = tr(c, "影片、演员、类型")
 		}
-		ui.RichText(c, ui.Span{Text: "搜索 ", Color: a.p.subtle}, ui.Span{Text: hint, Color: a.p.muted}).Size(13)
+		ui.RichText(c, ui.Span{Text: tr(c, "搜索 "), Color: a.p.subtle}, ui.Span{Text: hint, Color: a.p.muted}).Size(13)
 		ui.Spacer(c)
 		key := strings.Replace(ui.ShortcutLabel(a.binding(keyBinding{id: "search", value: "CmdOrCtrl+K"})), "⌘K", "⌘ K", 1)
 		if a.DesktopCaption && a.captionFrame != nil {
@@ -630,7 +637,7 @@ func (a *App) topActions(c *ui.Context) {
 		a.Navigate("local")
 	}
 	bell := ui.Div(c, layout.Size(34, 34), layout.Dir(layout.Stack)).Radius(10)
-	bellHit := buttonBox(bell, "通知")
+	bellHit := buttonBox(bell, tr(c, "通知"))
 	if bellHit.Hovered || bellHit.FocusVisible {
 		bell.Bg(a.p.hover)
 	}
@@ -658,9 +665,9 @@ func (a *App) keyCap(c *ui.Context, key string) {
 
 func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
 	ui.Row(c, func() {
-		heading(c, title, 24, a.p.text).LetterSpacing(1).Weight(text.Weight(800)).LineHeight(33).NoWrap()
+		heading(c, tr(c, title), 24, a.p.text).LetterSpacing(1).Weight(text.Weight(800)).LineHeight(33).NoWrap()
 		if sub != "" {
-			label(c, sub, 13, a.p.subtle).Ellipsis().Layout(layout.Shrink(1))
+			label(c, tr(c, sub), 13, a.p.subtle).Ellipsis().Layout(layout.Shrink(1))
 		}
 		ui.Spacer(c)
 		if tools != nil {
@@ -670,7 +677,7 @@ func (a *App) pageHead(c *ui.Context, title, sub string, tools func()) {
 }
 
 func (a *App) empty(c *ui.Context, message string) {
-	ui.Div(c, layout.Center(), layout.PadVH(80, 12)).Body(func() { label(c, message, 13, a.p.subtle) })
+	ui.Div(c, layout.Center(), layout.PadVH(80, 12)).Body(func() { label(c, tr(c, message), 13, a.p.subtle) })
 }
 
 func (a *App) renderPage(c *ui.Context) {

@@ -121,7 +121,7 @@ func (a *App) home(c *ui.Context) {
 			a.empty(c, a.HomeStatus)
 		}
 		ui.Div(c, layout.H(360), layout.Center(), layout.Gap(14)).Radius(16).Bg(a.p.panel).Body(func() {
-			heading(c, "从你的片源发现影片", 24, a.p.text)
+			heading(c, tr(c, "从你的片源发现影片"), 24, a.p.text)
 			if a.action(c, "导入片源", iconPlus, true) {
 				a.openModal("import")
 				c.Invalidate()
@@ -139,8 +139,8 @@ func (a *App) home(c *ui.Context) {
 			movie := a.movieForEntry(e)
 			if a.Preview && index < 4 {
 				position := []string{"31:04", "7:40", "1:43:12", "9:30"}[index]
-				movie.Notes = fmt.Sprintf("第 %d 集 · 看到 %s", e.Episode, position)
-				movie.Description = fmt.Sprintf("更新至第 %d 集", lenRoutesEpisodes(movie))
+				movie.Notes = a.Format("第 %d 集 · 看到 %s", e.Episode, position)
+				movie.Description = a.Format("更新至第 %d 集", lenRoutesEpisodes(movie))
 				if movie.Category == "电影" {
 					movie.Notes, movie.Description = "看到 "+position, "剩余 24 分钟"
 				}
@@ -230,7 +230,7 @@ func (a *App) ranking(c *ui.Context) {
 							color = hex(0xff6b4a)
 							ui.Icon(c, iconTrend).Size(18).Color(color)
 						}
-						label(c, fmt.Sprintf("%.1f万", 98-float64(index)*7.3), 11, color).NoWrap()
+						label(c, a.Format("%.1f万", 98-float64(index)*7.3), 11, color).NoWrap()
 					}, layout.Gap(3), layout.Middle(), layout.Shrink(0))
 				})
 				if hit.Clicked {
@@ -463,7 +463,7 @@ func (a *App) channel(c *ui.Context) {
 	if a.Preview {
 		count = 4
 	}
-	a.pageHead(c, title, fmt.Sprintf("已汇集 %d 个片源", count), nil)
+	a.pageHead(c, title, a.Format("已汇集 %d 个片源", count), nil)
 	dimensions := a.channelDimensions(a.Page)
 	visible := slices.DeleteFunc(dimensions, func(dim filters.Dimension) bool { return dim.Hidden || len(dim.Values) == 0 })
 	if len(visible) > 0 {
@@ -682,7 +682,7 @@ func (a *App) card(c *ui.Context, m Movie, wide bool, width float32) {
 					if wide {
 						remove := ui.Div(c, layout.Abs(layout.Unset, 6, 6, layout.Unset), layout.Size(24, 24), layout.Center()).
 							Radius(12).Bg(opacity(black, 128))
-						removed := buttonBox(remove, "从继续观看移除").Clicked
+						removed := buttonBox(remove, tr(c, "从继续观看移除")).Clicked
 						remove.Body(func() { ui.Icon(c, iconClose).Size(14).Color(white) })
 						if removed {
 							if a.hiddenContinue == nil {

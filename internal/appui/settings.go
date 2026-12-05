@@ -63,7 +63,7 @@ func (a *App) settings(c *ui.Context) {
 								section := a.measuredBox(c, ".stsec", layout.Margin(geom.Insets{Bottom: 30}))
 								anchors[item.page] = section.ID()
 								section.Body(func() {
-									heading(c, item.title, 15, a.p.text).LineHeight(21).
+									heading(c, tr(c, item.title), 15, a.p.text).LineHeight(21).
 										Layout(layout.Margin(geom.Insets{Left: 4, Bottom: 10}))
 									a.measuredBox(c, ".stcard", layout.PadVH(1, 19)).Radius(14).Border(1, a.p.line).Bg(a.p.panel).
 										Body(func() { a.settingBody(c, item.page) })
@@ -85,7 +85,7 @@ func (a *App) settings(c *ui.Context) {
 			for _, item := range settingsPages {
 				ui.Key(c, item.page, func() {
 					b := ui.Div(c, layout.Dir(layout.Row), layout.H(36), layout.Middle(), layout.PadVH(0, 12), layout.Gap(10)).Radius(9)
-					hit := buttonBox(b, item.title)
+					hit := buttonBox(b, tr(c, item.title))
 					iconColor, color, weight := a.p.muted, a.p.muted, text.Regular
 					if a.Settings == item.page {
 						b.Bg(a.p.panel).Border(1, a.p.line)
@@ -96,7 +96,7 @@ func (a *App) settings(c *ui.Context) {
 					}
 					b.Body(func() {
 						ui.Icon(c, item.icon).Size(16).Color(iconColor)
-						label(c, item.title, 13, color).Weight(weight).NoWrap()
+						label(c, tr(c, item.title), 13, color).Weight(weight).NoWrap()
 					})
 					if hit.Clicked {
 						a.Settings, a.settingsJump = item.page, item.page
@@ -133,9 +133,9 @@ func (a *App) row(c *ui.Context, title, desc string, control func()) {
 	}
 	b.Body(func() {
 		ui.Column(c, func() {
-			label(c, title, 13.5, a.p.text).Weight(text.Medium).LineHeight(19)
+			label(c, tr(c, title), 13.5, a.p.text).Weight(text.Medium).LineHeight(19)
 			if desc != "" {
-				label(c, desc, 12, a.p.subtle).Lines(2).LineHeight(18.6)
+				label(c, tr(c, desc), 12, a.p.subtle).Lines(2).LineHeight(18.6)
 			}
 		}, layout.Grow(1), layout.MinW(0), layout.Gap(4))
 		if control != nil {
@@ -176,10 +176,13 @@ func (a *App) choices(c *ui.Context, title, desc string, segmented bool, options
 		}
 		var width float32
 		style := c.TextStyle(12.5, text.Regular)
+		items := make([]ui.Option, 0, len(options))
 		for _, option := range options {
-			width = max(width, text.Width(option, style))
+			label := tr(c, option)
+			items = append(items, ui.Option{Value: option, Label: label})
+			width = max(width, text.Width(label, style))
 		}
-		if ui.Select(c, &value, ui.Opts(options...)).Width(float32(math.Ceil(float64(width))) + 44).Changed() {
+		if ui.Select(c, &value, items).A11yLabel(tr(c, title)).Width(float32(math.Ceil(float64(width))) + 44).Changed() {
 			a.SetOption(title, value)
 		}
 	})
@@ -190,7 +193,7 @@ func (a *App) segment(c *ui.Context, value string, options []string, change func
 		for _, s := range options {
 			b := ui.Div(c, layout.H(28), layout.Center(), layout.PadVH(0, 12)).Radius(7)
 			col, weight := a.p.muted, text.Regular
-			hit := buttonBox(b, s)
+			hit := buttonBox(b, tr(c, s))
 			if s == value {
 				bg := a.p.side
 				if a.p.bg == hex(0x0c0d10) {
@@ -199,7 +202,7 @@ func (a *App) segment(c *ui.Context, value string, options []string, change func
 				b.Bg(bg).Shadow([]paint.Shadow{{Y: 1, Blur: 3, Color: opacity(black, 64)}})
 				col, weight = a.p.text, text.Semibold
 			}
-			b.Body(func() { label(c, s, 12.5, col).Weight(weight).NoWrap() })
+			b.Body(func() { label(c, tr(c, s), 12.5, col).Weight(weight).NoWrap() })
 			if hit.Clicked {
 				change(s)
 				c.Invalidate()
@@ -267,7 +270,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		})
 		a.settingsLogin(c)
 		a.toggle(c, "追剧更新通知", "有新集时发系统通知，点击直接打开该剧", true)
-		a.choices(c, "语言", "", false, "简体中文", "繁體中文", "English")
+		a.settingsLanguage(c)
 	case "play":
 		a.choices(c, "默认清晰度", "片源没有该清晰度时，自动选最接近的", false, "最高可用", "4K", "1080P", "720P")
 		a.choices(c, "默认倍速", "", false, "1.0x", "1.25x", "1.5x", "2.0x")
@@ -361,7 +364,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		if a.Preview {
 			a.row(c, "播放缓存", "", func() { a.action(c, "清除", nil, false) })
 		}
-		a.row(c, "观看历史", fmt.Sprintf("共 %d 条记录", len(a.State.History)), func() {
+		a.row(c, "观看历史", a.Format("共 %d 条记录", len(a.State.History)), func() {
 			if a.action(c, "清空", nil, false) {
 				a.openModal("history")
 				c.Invalidate()
@@ -385,7 +388,7 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		ui.Row(c, func() {
 			a.mark(c, 64, 18)
 			ui.Column(c, func() {
-				label(c, "影匣", 20, a.p.text).LetterSpacing(2).LineHeight(28).Weight(text.Weight(800))
+				label(c, tr(c, "影匣"), 20, a.p.text).LetterSpacing(2).LineHeight(28).Weight(text.Weight(800))
 				version := "版本 0.1.0"
 				if a.Preview {
 					version += "（2026.12.03）· macOS · Apple 芯片"
@@ -396,13 +399,13 @@ func (a *App) settingBody(c *ui.Context, page string) {
 					ui.Div(c, layout.Size(8, 8)).Radius(4).Paint(func(l *paint.List, r geom.Rect) {
 						gradient(l, r, 4, hex(0xff6a3d), hex(0x8b7bff))
 					})
-					label(c, "基于 Tango 构建 · 原生自绘界面", 11.5, a.p.muted).LineHeight(16).NoWrap()
+					label(c, tr(c, "基于 Tango 构建 · 原生自绘界面"), 11.5, a.p.muted).LineHeight(16).NoWrap()
 				})
 			}, layout.Gap(4), layout.Fill())
 			if a.Preview {
 				ui.Column(c, func() {
 					a.action(c, "检查更新", nil, true)
-					label(c, "上次检查：今天 09:12", 12, a.p.subtle)
+					label(c, tr(c, "上次检查：今天 09:12"), 12, a.p.subtle)
 				}, layout.AlignItems(layout.AlignEnd), layout.Gap(8))
 			}
 		}, layout.Middle(), layout.Gap(18), layout.PadVH(21.6, 0))
@@ -445,7 +448,7 @@ func (a *App) settingsLogin(c *ui.Context) {
 func (a *App) optionInput(c *ui.Context, key, desc, placeholder string) {
 	a.row(c, key, desc, func() {
 		value := a.option(key, "")
-		if ui.Input(c, &value).Placeholder(placeholder).A11yLabel(key).Width(260).Changed() {
+		if ui.Input(c, &value).Placeholder(tr(c, placeholder)).A11yLabel(tr(c, key)).Width(260).Changed() {
 			a.SetOption(key, value)
 		}
 	})
@@ -471,7 +474,7 @@ func (a *App) keywords(c *ui.Context) {
 					c.Invalidate()
 				}
 			}
-			in := ui.Input(c, &a.keyword).Placeholder("+ 添加关键词").A11yLabel("添加关键词").Layout(layout.Size(110, 26))
+			in := ui.Input(c, &a.keyword).Placeholder(tr(c, "+ 添加关键词")).A11yLabel(tr(c, "添加关键词")).Layout(layout.Size(110, 26))
 			if in.Submitted() {
 				if value := strings.TrimSpace(a.keyword); value != "" && !slices.Contains(keywords, value) {
 					a.SetOption("关键词屏蔽", strings.Join(append(keywords, value), ","))
@@ -515,7 +518,7 @@ func (a *App) settingsPreview(c *ui.Context, dm bool) {
 					Weight(text.Semibold).Shadows(danmakuShadows(black)...).NoWrap().
 					Layout(layout.Abs(left, []float32{12, 46, 80, 28}[index], layout.Unset, layout.Unset))
 			}
-			label(c, "实时预览", 11, opacity(white, 128)).NoWrap().Layout(layout.Abs(layout.Unset, layout.Unset, 10, 8))
+			label(c, tr(c, "实时预览"), 11, opacity(white, 128)).NoWrap().Layout(layout.Abs(layout.Unset, layout.Unset, 10, 8))
 			if !a.Preview && !c.ReduceMotion() && a.Settings == "dm" {
 				c.WakeAt(c.Now().Add(time.Second / 30))
 			}
@@ -591,7 +594,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 							})
 						}
 						row.Body(func() {
-							label(c, item.title, 13, a.p.text).Ellipsis()
+							label(c, tr(c, item.title), 13, a.p.text).Ellipsis()
 							ui.Spacer(c)
 							for _, binding := range item.keys {
 								ui.Key(c, binding.id, func() { a.shortcutInput(c, binding) })
@@ -600,7 +603,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 							if hover {
 								foreground = a.p.accent
 							}
-							label(c, "修改", 11.5, foreground).NoWrap().
+							label(c, tr(c, "修改"), 11.5, foreground).NoWrap().
 								Layout(layout.W(24), layout.Margin(geom.Insets{Left: 6}))
 						})
 					})
@@ -681,7 +684,7 @@ func (a *App) shortcutInput(c *ui.Context, binding keyBinding) {
 		clear := ui.Div(c, layout.Size(clearSize, clearSize), layout.Shrink(0), layout.Center()).Radius(4)
 		focused := c.WindowFocused() && (c.Focused() == id || c.Focused() == clear.ID())
 		if key != "" && (hovered || focused) {
-			hit := buttonBox(clear, "清除快捷键（"+binding.label+"）")
+			hit := buttonBox(clear, tr(c, "清除快捷键（")+binding.label+"）")
 			if hit.FocusVisible {
 				clear.Border(1, a.p.accent)
 			}

@@ -162,11 +162,11 @@ func (a *App) settingsFilterValues(c *ui.Context, dim filters.Dimension, save fu
 				})
 			}
 			if len(dim.Values) == 0 {
-				label(c, "暂无取值", 12, a.p.subtle)
+				label(c, tr(c, "暂无取值"), 12, a.p.subtle)
 			}
 		}, layout.WrapItems(), layout.Gap(5), layout.Middle())
 		ui.Row(c, func() {
-			input := ui.Input(c, &editor.draft).Placeholder("新增取值").A11yLabel("新增"+dim.Name+"取值").MaxLength(40).
+			input := ui.Input(c, &editor.draft).Placeholder(tr(c, "新增取值")).A11yLabel(tr(c, "新增")+dim.Name+"取值").MaxLength(40).
 				Layout(layout.W(130), layout.H(28))
 			if a.textButton(c, "添加", nil, 28, a.p.panel, a.p.text) || input.Submitted() {
 				value := strings.TrimSpace(editor.draft)

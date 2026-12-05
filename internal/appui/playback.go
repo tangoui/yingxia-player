@@ -337,11 +337,11 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 		if state.Buffering {
 			message = "正在缓冲…"
 			if state.BufferPercent > 0 {
-				message = "正在缓冲 · " + strconv.Itoa(int(state.BufferPercent)) + "%"
+				message = a.Format("正在缓冲 · %d%%", int(state.BufferPercent))
 			}
 		}
 		ui.Div(c, fillBounds(), layout.Center()).Body(func() {
-			label(c, message, 14, white).Shadows(danmakuShadows(black)...)
+			label(c, tr(c, message), 14, white).Shadows(danmakuShadows(black)...)
 		})
 	}
 	if p.audioOnly() {
@@ -381,8 +381,4 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 		width, height = 420, 236
 	}
 	a.drawDanmaku(c, p, width, height, mini)
-}
-
-func startupNoticeMessage(timeout time.Duration) string {
-	return fmt.Sprintf("已等待 %d 秒，仍未开始播放。可以重试或切换线路。", int(timeout.Seconds()))
 }

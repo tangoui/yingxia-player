@@ -118,7 +118,7 @@ func (a *App) dialogHeading(c *ui.Context, ic *icon.Icon, title, subtitle string
 	}
 	ui.Row(c, func() {
 		ui.Div(c, layout.Size(40, 40), layout.Center()).Radius(12).Bg(opacity(a.p.accent, 38)).Body(func() { ui.Icon(c, ic).Size(20).Color(a.p.accent) })
-		ui.Column(c, func() { heading(c, title, 17, a.p.text); label(c, subtitle, 12, a.p.subtle) }, layout.Fill(), layout.Gap(3))
+		ui.Column(c, func() { heading(c, tr(c, title), 17, a.p.text); label(c, tr(c, subtitle), 12, a.p.subtle) }, layout.Fill(), layout.Gap(3))
 		if a.iconButton(c, iconClose, "关闭", 34, a.p.muted) {
 			a.closeModal()
 			c.Invalidate()
@@ -128,8 +128,8 @@ func (a *App) dialogHeading(c *ui.Context, ic *icon.Icon, title, subtitle string
 
 func (a *App) field(c *ui.Context, name, placeholder string, value *string, focus bool) (submitted bool) {
 	ui.Column(c, func() {
-		label(c, name, 12, a.p.muted)
-		in := ui.Input(c, value).Placeholder(placeholder).A11yLabel(name).Layout(layout.H(40))
+		label(c, tr(c, name), 12, a.p.muted)
+		in := ui.Input(c, value).Placeholder(tr(c, placeholder)).A11yLabel(tr(c, name)).Layout(layout.H(40))
 		if focus && a.focusDialog {
 			in.Focus()
 			a.focusDialog = false
@@ -169,8 +169,8 @@ func (a *App) importDialog(c *ui.Context) {
 	}
 	ui.Row(c, func() {
 		ui.Row(c, func() {
-			label(c, "也可以", 12, a.p.subtle).NoWrap()
-			link := ui.Link(c, "选择本地文件")
+			label(c, tr(c, "也可以"), 12, a.p.subtle).NoWrap()
+			link := ui.Link(c, tr(c, "选择本地文件"))
 			link.Size(12).Color(a.p.accent)
 			if link.Clicked() && !a.ImportBusy && !a.ImportDone {
 				a.choose("config")
@@ -211,8 +211,8 @@ func (a *App) importTabs(c *ui.Context, current string) {
 				b.Bg(background).Shadow([]paint.Shadow{{Y: 1, Blur: 3, Color: opacity(black, 51)}})
 				color, weight = a.p.text, text.Semibold
 			}
-			hit := buttonBox(b, title)
-			b.Body(func() { label(c, title, 12.5, color).Weight(weight).NoWrap() })
+			hit := buttonBox(b, tr(c, title))
+			b.Body(func() { label(c, tr(c, title), 12.5, color).Weight(weight).NoWrap() })
 			if hit.Clicked && !a.ImportBusy && !a.ImportDone {
 				a.ImportKind = "vod"
 				if title == "直播列表" {
@@ -304,8 +304,8 @@ func (a *App) linkDialog(c *ui.Context) {
 	var address *url.URL
 	field.Body(func() {
 		ui.Column(c, func() {
-			label(c, "链接", 12, a.p.muted).LineHeight(17)
-			in := ui.Input(c, &a.Link).Placeholder("粘贴链接，例如 https://…/index.m3u8").A11yLabel("链接").Size(ui.Large)
+			label(c, tr(c, "链接"), 12, a.p.muted).LineHeight(17)
+			in := ui.Input(c, &a.Link).Placeholder(tr(c, "粘贴链接，例如 https://…/index.m3u8")).A11yLabel(tr(c, "链接")).Size(ui.Large)
 			if a.focusDialog {
 				in.Focus()
 				a.focusDialog = false
@@ -315,7 +315,7 @@ func (a *App) linkDialog(c *ui.Context) {
 		kind, address = detectLink(a.Link)
 		message := "等待粘贴链接"
 		if kind != "" {
-			message = "识别为：" + kind
+			message = a.Format("识别为：%s", tr(c, kind))
 		} else if a.Link != "" {
 			message = "请输入有效的 HTTP 或 HTTPS 链接"
 		}
@@ -326,19 +326,19 @@ func (a *App) linkDialog(c *ui.Context) {
 		ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.PadVH(3, 10), layout.Middle(), layout.Gap(6),
 			layout.Margin(geom.Insets{Top: 9}), layout.H(23)).Radius(12).Bg(background).Body(func() {
 			ui.Icon(c, ic).Size(14).Color(color)
-			label(c, message, 12, color).LineHeight(17).NoWrap()
+			label(c, tr(c, message), 12, color).LineHeight(17).NoWrap()
 		})
 	})
 	advanced := ui.Div(c, layout.Dir(layout.Row), layout.NoStretch(), layout.H(18), layout.Middle(), layout.Gap(4),
 		layout.Margin(geom.Insets{Bottom: 11}))
-	hit := buttonBox(advanced, "高级：自定义请求头")
+	hit := buttonBox(advanced, tr(c, "高级：自定义请求头"))
 	advanced.Body(func() {
 		icon := iconRight
 		if a.Advanced {
 			icon = lucide.ChevronDown
 		}
 		ui.Icon(c, icon).Size(14).Color(a.p.muted)
-		label(c, "高级：自定义请求头", 12, a.p.muted).NoWrap()
+		label(c, tr(c, "高级：自定义请求头"), 12, a.p.muted).NoWrap()
 	})
 	if hit.Clicked {
 		a.Advanced = !a.Advanced
@@ -393,7 +393,7 @@ func (a *App) linkDialog(c *ui.Context) {
 func (a *App) confirmDialog(c *ui.Context) {
 	title, subtitle := "清空观看历史", "此操作会删除本机的观看记录。"
 	if a.Modal == "remove" {
-		title, subtitle = "移除片源", "移除 "+a.SourceName+" 的配置。"
+		title, subtitle = "移除片源", a.Format("移除 %s 的配置。", a.SourceName)
 	}
 	a.dialogHeading(c, lucide.Trash2, title, subtitle)
 	ui.Row(c, func() {
@@ -426,7 +426,7 @@ func (a *App) searchOverlay(c *ui.Context) {
 			ui.ConfigProvider(c).Components(theme.Components{Input: theme.InputToken{
 				PaddingInline: 1, InputFontSize: 17,
 			}}).Body(func() {
-				in := ui.Input(c, &a.Query).Borderless().Placeholder("搜索片名、演员，跨所有片源").
+				in := ui.Input(c, &a.Query).Borderless().Placeholder(tr(c, "搜索片名、演员，跨所有片源")).
 					A11yLabel("搜索").Layout(layout.Grow(1), layout.MinW(0), layout.H(24))
 				if a.focusSearch {
 					in.Focus()
@@ -487,7 +487,7 @@ func (a *App) searchOverlay(c *ui.Context) {
 				for i, m := range result[:min(4, len(result))] {
 					a.searchItem(c, m, true, i == 0)
 				}
-				title := fmt.Sprintf("在结果页按分类查看全部 %d 部", len(result))
+				title := a.Format("在结果页按分类查看全部 %d 部", len(result))
 				if a.SearchBusy || len(result) == 0 {
 					title = "跨站搜索「" + q + "」"
 				}
@@ -514,7 +514,7 @@ func (a *App) searchOverlay(c *ui.Context) {
 
 func (a *App) searchSuggestions(c *ui.Context) {
 	ui.Row(c, func() {
-		label(c, "搜索历史", 12, a.p.subtle)
+		label(c, tr(c, "搜索历史"), 12, a.p.subtle)
 		ui.Spacer(c)
 		if len(a.State.Queries) > 0 && a.textButton(c, "清除", nil, 18, theme.Color{}, a.p.subtle) {
 			a.Update(func(s *store.State) { s.Queries = nil })
@@ -535,7 +535,7 @@ func (a *App) searchSuggestions(c *ui.Context) {
 	if len(movies) == 0 {
 		return
 	}
-	label(c, "热搜榜", 12, a.p.subtle).Layout(layout.Margin(geom.Insets{Top: 6, Bottom: 10}))
+	label(c, tr(c, "热搜榜"), 12, a.p.subtle).Layout(layout.Margin(geom.Insets{Top: 6, Bottom: 10}))
 	for start := 0; start < len(movies); start += 2 {
 		ui.Row(c, func() {
 			for i, m := range movies[start:min(len(movies), start+2)] {
@@ -644,7 +644,7 @@ func (a *App) searchItem(c *ui.Context, m Movie, compact, selected bool) {
 						Layout(layout.Margin(geom.Insets{Top: 10}), layout.MaxW(640))
 				}
 				if !compact && m.Cast != "" {
-					label(c, "主演："+m.Cast, 12.5, a.p.subtle).Ellipsis().Layout(layout.Margin(geom.Insets{Top: 7}))
+					label(c, tr(c, "主演：")+m.Cast, 12.5, a.p.subtle).Ellipsis().Layout(layout.Margin(geom.Insets{Top: 7}))
 				}
 				a.searchSources(c, m, compact)
 				if !compact {
@@ -706,24 +706,24 @@ func (a *App) searchSources(c *ui.Context, m Movie, compact bool) {
 			})
 		}
 		if compact {
-			label(c, fmt.Sprintf("共 %d 个来源已合并", len(sources)), 11, a.p.subtle).NoWrap()
+			label(c, a.Format("共 %d 个来源已合并", len(sources)), 11, a.p.subtle).NoWrap()
 		}
 	}, layout.Gap(map[bool]float32{true: 5, false: 6}[compact]), layout.WrapItems(),
 		layout.Margin(geom.Insets{Top: map[bool]float32{true: 8, false: 12}[compact]}))
 }
 
 func (a *App) results(c *ui.Context) {
-	summary := fmt.Sprintf("共 %d 部", len(a.Results))
+	summary := a.Format("共 %d 部", len(a.Results))
 	if a.Preview {
 		summary += " · 已搜索 18 个站点，跳过 3 个失效站点"
 	}
-	a.pageHead(c, "“"+a.Query+"”的搜索结果", summary, func() {
+	a.pageHead(c, a.Format("“%s”的搜索结果", a.Query), summary, func() {
 		if a.SearchBusy && a.action(c, "取消搜索", iconClose, false) && a.Actions.CancelSearch != nil {
 			a.Actions.CancelSearch()
 		}
 	})
 	if a.SearchBusy {
-		label(c, "正在搜索已启用的站点…", 13, a.p.muted)
+		label(c, tr(c, "正在搜索已启用的站点…"), 13, a.p.muted)
 	}
 	if a.SearchStatus != "" {
 		label(c, a.SearchStatus, 13, a.p.muted)
@@ -775,7 +775,7 @@ func (a *App) notificationPanel(c *ui.Context) {
 		motion := c.AnimFrom(b.ID(), "enter", 0, 1, veilTransition)
 		b.Transform(geom.Translate(0, -6*(1-motion))).Opacity(motion).Body(func() {
 			ui.Row(c, func() {
-				heading(c, "通知", 14, a.p.text)
+				heading(c, tr(c, "通知"), 14, a.p.text)
 				ui.Spacer(c)
 				if a.Unread && a.textButton(c, "全部标为已读", nil, 20, theme.Color{}, a.p.subtle) {
 					a.Unread = false
@@ -783,7 +783,7 @@ func (a *App) notificationPanel(c *ui.Context) {
 				}
 			}, layout.Middle(), layout.Padding(geom.Insets{Top: 14, Left: 16, Right: 5, Bottom: 8}))
 			if !a.Preview {
-				label(c, "暂无通知", 13, a.p.subtle).Layout(layout.Margin(geom.Insets{Top: 8, Left: 16, Bottom: 14}))
+				label(c, tr(c, "暂无通知"), 13, a.p.subtle).Layout(layout.Margin(geom.Insets{Top: 8, Left: 16, Bottom: 14}))
 			} else {
 				for i, item := range []struct {
 					movie, message, updated string

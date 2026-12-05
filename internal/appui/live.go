@@ -38,7 +38,7 @@ func (a *App) liveChannels(c *ui.Context) {
 			}, layout.Fill())
 		})
 		ui.Div(c, layout.W(260), layout.Shrink(0), layout.Pad(10)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
-			ui.Input(c, &a.liveQuery).Placeholder("搜索频道").A11yLabel("搜索频道").Prefix(iconSearch).Changed()
+			ui.Input(c, &a.liveQuery).Placeholder(tr(c, "搜索频道")).A11yLabel(tr(c, "搜索频道")).Prefix(iconSearch).Changed()
 			query := strings.ToLower(strings.TrimSpace(a.liveQuery))
 			channels := slices.DeleteFunc(slices.Clone(a.LiveChannels), func(ch iptv.Channel) bool {
 				return (a.liveListGroup != "" && a.liveListGroup != ch.Group) || !strings.Contains(strings.ToLower(ch.Name), query)
@@ -71,7 +71,7 @@ func (a *App) liveChannels(c *ui.Context) {
 		})
 		ui.Div(c, layout.Fill(), layout.Center(), layout.Gap(14)).Bg(a.p.panel).Radius(14).Border(1, a.p.line).Body(func() {
 			ui.Icon(c, iconLive).Size(32).Color(a.p.muted)
-			heading(c, "直播列表", 18, a.p.text)
+			heading(c, tr(c, "直播列表"), 18, a.p.text)
 			if a.action(c, "添加直播列表", iconPlus, true) {
 				a.openModal("import")
 				a.ImportKind = "live"

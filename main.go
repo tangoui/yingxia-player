@@ -109,6 +109,7 @@ func main() {
 				})
 			})
 		}
+		view.Actions.Language = view.Actions.Keys
 		view.Actions.Choose = func(kind string) {
 			app.Post(func() { chooseFile(app, surface, runner, view, kind) })
 		}
@@ -137,10 +138,10 @@ func installMenu(app *tango.App, runner *ui.Runner, view *appui.App) {
 	keys := view.Bindings()
 	m := menu.New()
 	application := m.Submenu("影匣")
-	application.Role(menu.Quit)
-	file := m.Submenu("文件")
-	file.Add("打开文件…", func() { view.Shortcut("open"); runner.Invalidate() }).Accelerator = keys["open"]
-	file.Add("搜索…", func() { view.Shortcut("search"); runner.Invalidate() }).Accelerator = keys["search"]
+	application.Role(menu.Quit).Label = view.Text("退出影匣")
+	file := m.Submenu(view.Text("文件"))
+	file.Add(view.Text("打开文件…"), func() { view.Shortcut("open"); runner.Invalidate() }).Accelerator = keys["open"]
+	file.Add(view.Text("搜索…"), func() { view.Shortcut("search"); runner.Invalidate() }).Accelerator = keys["search"]
 	if err := menu.SetAppMenu(app, m); err != nil {
 		log.Print(err)
 	}
@@ -172,15 +173,15 @@ func installWindowShortcuts(view *appui.App, invalidate func(), bind func(string
 }
 
 func chooseFile(app *tango.App, surface *tango.Surface, runner *ui.Runner, view *appui.App, kind string) {
-	opts := dialog.FileOptions{Parent: surface, Title: "打开文件"}
+	opts := dialog.FileOptions{Parent: surface, Title: view.Text("打开文件")}
 	switch kind {
 	case "config":
-		opts.Title = "选择片源配置"
+		opts.Title = view.Text("选择片源配置")
 	case "subtitle":
-		opts.Title = "添加外挂字幕"
-		opts.Filters = []dialog.FileFilter{{Name: "字幕", Patterns: []string{"*.srt", "*.ass", "*.ssa", "*.vtt"}}}
+		opts.Title = view.Text("添加外挂字幕")
+		opts.Filters = []dialog.FileFilter{{Name: view.Text("字幕"), Patterns: []string{"*.srt", "*.ass", "*.ssa", "*.vtt"}}}
 	case "folder":
-		opts.Title, opts.PickFolders = "打开文件夹", true
+		opts.Title, opts.PickFolders = view.Text("打开文件夹"), true
 	}
 	files, err := dialog.Open(app, opts)
 	if err != nil {
@@ -244,12 +245,12 @@ func openLocal(view *appui.App, path string) {
 }
 
 func backup(app *tango.App, surface *tango.Surface, runner *ui.Runner, view *appui.App, importing bool) {
-	opts := dialog.FileOptions{Parent: surface, Title: "导出影匣备份", Filename: "影匣备份.json",
+	opts := dialog.FileOptions{Parent: surface, Title: view.Text("导出影匣备份"), Filename: "影匣备份.json",
 		Filters: []dialog.FileFilter{{Name: "JSON", Patterns: []string{"*.json"}}}}
 	var path string
 	var err error
 	if importing {
-		opts.Title = "恢复影匣备份"
+		opts.Title = view.Text("恢复影匣备份")
 		var files []string
 		files, err = dialog.Open(app, opts)
 		if err == nil && len(files) > 0 {

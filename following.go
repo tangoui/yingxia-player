@@ -24,7 +24,7 @@ func (c *catalogue) setupFollowing(app *tango.App, showWindow func()) {
 			return fmt.Errorf("系统通知未授权")
 		}
 		_, err = notify.Send(app, notify.Message{Title: entry.Title,
-			Body: fmt.Sprintf("新增 %d 集，现有 %d 集", count-entry.AvailableEpisodes, count),
+			Body: c.view.Format("新增 %d 集，现有 %d 集", count-entry.AvailableEpisodes, count),
 			Data: entry.Key})
 		return err
 	}
