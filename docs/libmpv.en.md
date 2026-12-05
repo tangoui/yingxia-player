@@ -58,6 +58,8 @@ go run ./cmd/yingxia-probe -n 5 -timeout 8s ./my-config.json
 
 Install Go 1.27 and the packaging tools for your target. The desktop build script runs a pinned Tango CLI version through Go. To reuse a local copy of that version, set `TAN=/absolute/path/to/tan`. [Tango packaging guide](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
 
+The pinned Tan version requires at least one ASCII letter or digit in `name` and uses that field for both the executable and the system display name. The project keeps the system display name `影匣`, so the Tan commands below currently stop at configuration validation. Use `go build -o build/debug/Yingxia .` for a local debug executable.
+
 From the repository root, stage the files declared in `tan.json` for your target. Each directory also needs the corresponding `mpv-license.txt`. [Packaging configuration](../tan.json)
 
 | Target | Shared library to stage |

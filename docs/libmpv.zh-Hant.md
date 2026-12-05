@@ -58,6 +58,8 @@ go run ./cmd/yingxia-probe -n 5 -timeout 8s ./my-config.json
 
 準備 Go 1.27 與目標平台的封裝工具。桌面建置指令碼預設透過 Go 執行固定版本的 Tango CLI。若已有相同版本，可用 `TAN=/絕對路徑/tan` 指定本機工具。[Tango 封裝說明](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
 
+目前固定版本的 Tan 要求 `name` 至少含一個 ASCII 字母或數字，並用它產生執行檔名稱和系統顯示名稱。專案保留系統顯示名稱「影匣」，因此下列 Tan 指令目前會在設定驗證階段停止。可先用 `go build -o build/debug/Yingxia .` 建置本機偵錯程式。
+
 在原始碼根目錄，依目標準備 `tan.json` 指定的檔案。每個目錄也須包含對應的 `mpv-license.txt`。[封裝設定](../tan.json)
 
 | 目標 | 所需的動態程式庫 |

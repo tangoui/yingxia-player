@@ -1,6 +1,6 @@
 {
   "$schema": "https://tangoui.github.io/tango/schema/tan.schema.json",
-  "name": "影匣 Yingxia",
+  "name": "影匣",
   "id": "com.yingxia.desktop",
   "version": "0.1.0",
   "icon": "icon.png",
