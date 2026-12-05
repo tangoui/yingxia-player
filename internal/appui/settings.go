@@ -297,9 +297,17 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		})
 		a.keywords(c)
 		a.toggle(c, "防挡字幕", "字幕所在区域不显示弹幕", true)
-		a.choices(c, "弹幕服务", "默认使用开源公共服务，服务方会收到片名和集数", true, "公共服务", "自定义地址")
+		serviceStatus := "公共服务尚未配置授权"
+		if a.Preview {
+			serviceStatus = "默认使用开源公共服务，服务方会收到片名和集数"
+		}
+		a.choices(c, "弹幕服务", serviceStatus, true, "公共服务", "自定义地址")
 		if a.option("弹幕服务", "公共服务") == "自定义地址" {
-			a.optionInput(c, "弹幕服务地址", "", "https://…")
+			description := "返回 Bilibili XML。查询参数可使用 {title} 和 {episode}"
+			if a.Preview {
+				description = ""
+			}
+			a.optionInput(c, "弹幕服务地址", description, "https://…")
 		}
 	case "subt":
 		a.settingsPreview(c, false)

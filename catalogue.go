@@ -68,6 +68,10 @@ func newCatalogue(view *appui.App, post func(func())) *catalogue {
 		}
 	}
 	view.Actions.ClearImages = c.posters.clear
+	view.Actions.HTTPClient = func() (*http.Client, error) {
+		options, err := c.network(view.State.Preferences)
+		return options.client, err
+	}
 	view.Poster = c.posters.get
 	return c
 }

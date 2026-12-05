@@ -47,7 +47,10 @@ type playerState struct {
 	subtitleTrack                               int64
 	resumeName                                  string
 	resumePosition                              float64
-	comments                                    []timedComment
+	comments, onlineComments                    []playback.Comment
+	danmakuResult                               <-chan danmakuResult
+	cancelDanmaku                               context.CancelFunc
+	danmakuEndpoint, danmakuStatus              string
 	localAudio                                  []Episode
 	audioInfo                                   playback.AudioInfo
 	audioTags                                   <-chan playback.AudioInfo
@@ -58,6 +61,7 @@ type playerState struct {
 func (a *App) OpenMovie(m Movie) {
 	if a.Player != nil {
 		a.Player.stopQualityProbe()
+		a.Player.stopDanmaku()
 	}
 	if engine := a.engine(); engine != nil {
 		a.savePlayback(time.Now(), true)
@@ -106,6 +110,7 @@ func (a *App) ApplyDetail(generation uint64, m Movie, message string) {
 func (a *App) ClosePlayer() {
 	if a.Player != nil {
 		a.Player.stopQualityProbe()
+		a.Player.stopDanmaku()
 	}
 	if engine := a.engine(); engine != nil {
 		a.savePlayback(time.Now(), true)
@@ -918,6 +923,9 @@ func (a *App) danmakuBar(c *ui.Context, p *playerState) {
 				label(c, viewers, 12, opacity(white, 140)).NoWrap()
 			} else {
 				label(c, "弹幕", 12, opacity(white, 140)).NoWrap()
+				if p.danmakuStatus != "" {
+					label(c, p.danmakuStatus, 12, opacity(white, 140)).NoWrap()
+				}
 			}
 		}, layout.Gap(8), layout.Middle())
 		protect := a.option("防挡字幕", "true") == "true"
@@ -959,7 +967,10 @@ func (a *App) danmakuBar(c *ui.Context, p *playerState) {
 				if message := strings.TrimSpace(p.message); message != "" {
 					p.comment, p.message, p.danmaku = message, "", true
 					if a.engine() != nil {
-						p.comments = append(p.comments, timedComment{position: p.position, color: p.dmColor, text: message})
+						color := danmakuColors[p.dmColor]
+						rgb := uint32(color.R)<<16 | uint32(color.G)<<8 | uint32(color.B)
+						p.comments = append(p.comments, playback.Comment{Position: p.position, Color: rgb, Text: message})
+						playback.SortComments(p.comments)
 					}
 				}
 				c.SetFocus(0)

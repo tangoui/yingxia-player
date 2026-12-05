@@ -3,6 +3,7 @@ package appui
 
 import (
 	"image"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -75,6 +76,7 @@ type Actions struct {
 	CloseWindow  func()
 	LoginStatus  func() (bool, error)
 	Login        func(bool) error
+	HTTPClient   func() (*http.Client, error)
 	Follow       func()
 }
 

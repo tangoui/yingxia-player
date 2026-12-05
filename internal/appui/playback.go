@@ -114,6 +114,7 @@ func (a *App) syncPlayback(c *ui.Context, p *playerState) {
 			p.position = state.Position.Seconds()
 		}
 		p.playing = !state.Paused
+		a.syncDanmaku(c, p)
 	case video.Ended:
 		p.position, p.playing = state.Duration.Seconds(), false
 		if !p.ended {
@@ -219,6 +220,7 @@ func (a *App) savePlayback(now time.Time, force bool) {
 
 func (a *App) resetPlayback(p *playerState) {
 	p.stopQualityProbe()
+	p.stopDanmaku()
 	p.opened, p.ready, p.failed, p.ended, p.seekPressed = false, false, false, false, false
 	p.playing = true
 	p.playbackState = playback.Snapshot{}
@@ -325,12 +327,6 @@ func (p *playerState) restoreEpisode() {
 	p.position = p.resumePosition
 }
 
-type timedComment struct {
-	position float64
-	color    int
-	text     string
-}
-
 func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, mini bool) {
 	state := p.playbackState
 	if !p.failed && state.StartupNotice == 0 && (a.DetailBusy || p.qualityResult != nil || state.Phase == video.Loading || state.Buffering) {
@@ -374,25 +370,17 @@ func (a *App) playbackOverlay(c *ui.Context, p *playerState, controls float32, m
 	if !p.danmaku || state.Phase != video.Ready {
 		return
 	}
-	width, y, fontSize := c.Size().W, float32(62), float32(19)
+	width, height := c.Size().W, c.Size().H-56
 	if a.DesktopCaption {
-		y = 30
+		height -= topHeight
 	}
 	if !p.sideHidden && !p.wide && c.Size().W >= 750 {
 		width -= 340
 	}
 	if mini {
-		width, y, fontSize = 420, 40, 13
+		width, height = 420, 236
 	}
-	for i, comment := range p.comments {
-		age := state.Position.Seconds() - comment.position
-		if age < 0 || age >= 7 {
-			continue
-		}
-		x := width - float32(age/7)*(width+fontSize*float32(len([]rune(comment.text))))
-		label(c, comment.text, fontSize, danmakuColors[comment.color]).Weight(text.Semibold).
-			Shadows(danmakuShadows(opacity(black, 204))...).Layout(layout.Abs(x, y+float32(i%4)*(fontSize+4), layout.Unset, layout.Unset))
-	}
+	a.drawDanmaku(c, p, width, height, mini)
 }
 
 func startupNoticeMessage(timeout time.Duration) string {
