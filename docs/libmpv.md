@@ -1,9 +1,86 @@
-# libmpv
+# 安装、源码构建与 libmpv
 
-日常开发用系统动态库。Apple Silicon 上可运行 `brew install mpv`，Homebrew 提供 `libmpv.dylib` 和同一库的 ABI 名称 `libmpv.2.dylib`。Tango 优先查找应用内的 ABI 名称，再查找 Homebrew。Windows 在 `yingxia.exe` 同目录查找 `libmpv-2.dll`。Linux 从系统加载 `libmpv.so.2`。
+**简体中文** · [繁體中文](libmpv.zh-Hant.md) · [English](libmpv.en.md)
 
-`tan.json` 声明了各桌面构建的分发文件。执行 `tan build` 或 `tan package` 前，将目标架构的库和对应许可证放到 `dist-libs/`。macOS 每个目标的文件名是 `libmpv.2.dylib`，Windows x64 的文件名是 `libmpv-2.dll`。许可证文件名为 `mpv-license.txt`。tan 把 Mac 库和许可证分别放进 `Contents/Frameworks` 和 `Contents/Resources/licenses`，Windows 库和许可证分别放进 exe 所在目录和 `licenses` 子目录。Linux 的 deb 和 RPM 包依赖发行版提供的 libmpv。
+[项目首页](../README.md) · [用户指南](guide.md) · [疑难排解](known-issues.md)
 
-随应用发布的库使用项目设计指定的 LGPL 构建及对应许可证。Mac 分发库需要能在没有 Homebrew 的机器上加载。如果构建产物还有非系统动态依赖，把这些库及许可证也加入 `nativeLibraries`，tan 会把指向同包库的 Mach-O 加载路径改成相对路径。
+## 安装与运行依赖
 
-Windows 开发和测试可以使用 shinchiro 的 mpv 开发归档（`mpv-dev-x86_64-*.7z`）中的 `libmpv-2.dll`。下载后请核对发布页给出的校验值。
+本文描述当前源码中的功能，安装包是否可用及其功能以对应发布为准。
+
+如发布页有匹配系统和处理器的安装包，下载并按该版本的说明安装。没有相应安装包时，可按下文从源码构建。影匣播放音视频时会加载与程序架构匹配的 libmpv 动态库。[项目发布页](https://github.com/tangoui/yingxia-player/releases)
+
+| 系统 | 开发和独立可执行文件所需的 libmpv |
+| --- | --- |
+| macOS | 执行 `brew install mpv`。Tango 先查找应用包内的 `Contents/Frameworks/libmpv.2.dylib`，再查找常见的 Homebrew 库目录。库的架构需与正在运行的程序一致。 |
+| Windows x64 | 将 x64 的 `libmpv-2.dll` 放在 `yingxia.exe` 同一目录。可从 shinchiro 发布页选取 `mpv-dev-x86_64-*.7z` 用于开发，并按发布页信息核对下载。 |
+| Linux | 安装发行版提供的 `libmpv.so.2`。在提供 `libmpv2` 软件包的 Debian 或 Ubuntu 版本中可执行 `sudo apt install libmpv2`。桌面运行和不同包格式所需的系统库见 Tango 的 Linux 打包说明。 |
+
+[shinchiro 的 mpv 构建](https://github.com/shinchiro/mpv-winbuild-cmake/releases) · [Tango Linux 打包说明](https://github.com/tangoui/tango/blob/main/docs/linux-packaging.md)
+
+## 从源码构建
+
+需要 Go 1.27 或更新版本。先准备上表中的运行依赖，然后获取源码。
+
+```sh
+git clone https://github.com/tangoui/yingxia-player.git
+cd yingxia-player
+```
+
+macOS 或 Linux 上执行以下命令。
+
+```sh
+go build -o yingxia .
+./yingxia
+```
+
+Windows 上使用 PowerShell。启动前把 `libmpv-2.dll` 放到刚生成的程序旁边。
+
+```powershell
+go build -o yingxia.exe .
+.\yingxia.exe
+```
+
+在源码根目录运行常规测试与静态检查。
+
+```sh
+go test ./...
+go vet ./...
+```
+
+如需检查自备的单仓或多仓配置，把 `./my-config.json` 换成实际的配置路径或 HTTP(S) 地址。探针检查前 5 个站点的 CMS 流程，每步超时 8 秒，报告播放地址解析结果。它会访问配置中的站点。[探针源码](../cmd/yingxia-probe/main.go)
+
+```sh
+go run ./cmd/yingxia-probe -n 5 -timeout 8s ./my-config.json
+```
+
+## 打包发布产物
+
+安装 Tango CLI，并确认 Go 的可执行文件安装目录已在 `PATH` 上。按目标平台准备 Tango 要求的工具链。[Tango CLI](https://github.com/tangoui/tango#quick-start) · [Tango 打包说明](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
+
+```sh
+go install github.com/tangoui/tango/cmd/tan@latest
+tan doctor
+```
+
+在源码根目录按目标准备 `tan.json` 声明的文件，每个目录还须包含对应的 `mpv-license.txt`。[打包配置](../tan.json)
+
+| 目标 | 需准备的动态库 |
+| --- | --- |
+| `darwin/arm64` | `dist-libs/macos-arm64/libmpv.2.dylib` |
+| `darwin/amd64` | `dist-libs/macos-amd64/libmpv.2.dylib` |
+| `darwin/universal` | `dist-libs/macos-universal/libmpv.2.dylib` |
+| `windows/amd64` | `dist-libs/windows-amd64/libmpv-2.dll` |
+
+例如在具备相应工具链的 macOS 上构建 Apple Silicon 应用包或安装介质。
+
+```sh
+tan build -platform darwin/arm64
+tan package -platform darwin/arm64
+```
+
+macOS 的库放入 `Contents/Frameworks`，许可证放入 `Contents/Resources/licenses`。确认库可在没有 Homebrew 的机器上加载。若还有非系统动态依赖，将对应架构的库及许可证加入 `nativeLibraries`。Tango 会将指向同包库的 Mach-O 加载路径改为相对路径。Windows 的 DLL 放到程序旁边，许可证放入 `licenses`。Linux 的 DEB 依赖 `libmpv2`，RPM 依赖 `libmpv.so.2()(64bit)`。其他包格式须按实际产物核对运行依赖。
+
+## 许可与分发
+
+影匣采用 AGPL-3.0。仓库未附带 libmpv 二进制文件。mpv 默认构建适用 GPLv2+，符合上游许可条件并排除 GPL-only 内容的构建可适用 LGPLv2.1+。项目分发方案使用符合条件的 LGPL 构建。核对实际的 libmpv 和捆绑依赖，附上对应的许可和通知，并按适用条款提供相应源码或合规获取方式。`-Dgpl=false` 用于排除 mpv 的 GPL-only 文件，依赖及其他随包文件也需要核对许可。[影匣 AGPL-3.0 原文](../LICENSE) · [mpv 版权说明](https://github.com/mpv-player/mpv/blob/master/Copyright) · [GPL 原文](https://github.com/mpv-player/mpv/blob/master/LICENSE.GPL) · [LGPL 原文](https://github.com/mpv-player/mpv/blob/master/LICENSE.LGPL)
