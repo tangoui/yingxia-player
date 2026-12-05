@@ -56,12 +56,7 @@ go run ./cmd/yingxia-probe -n 5 -timeout 8s ./my-config.json
 
 ## Package a distributable build
 
-Install the Tango CLI and make sure the directory where Go installs executables is on your `PATH`. Set up Tango’s toolchain for your target. [Tango CLI](https://github.com/tangoui/tango#quick-start) · [Tango packaging guide](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
-
-```sh
-go install github.com/tangoui/tango/cmd/tan@latest
-tan doctor
-```
+Install Go 1.27 and the packaging tools for your target. The desktop build script runs a pinned Tango CLI version through Go. To reuse a local copy of that version, set `TAN=/absolute/path/to/tan`. [Tango packaging guide](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
 
 From the repository root, stage the files declared in `tan.json` for your target. Each directory also needs the corresponding `mpv-license.txt`. [Packaging configuration](../tan.json)
 
@@ -72,11 +67,12 @@ From the repository root, stage the files declared in `tan.json` for your target
 | `darwin/universal` | `dist-libs/macos-universal/libmpv.2.dylib` |
 | `windows/amd64` | `dist-libs/windows-amd64/libmpv-2.dll` |
 
-For example, on macOS with the target toolchain installed, build the Apple Silicon app bundle or its installation media.
+On macOS with the target toolchain installed, build the Apple Silicon app bundle, installation media, or debug build with the commands below. Tan applies `-trimpath`, `-s -w`, and the Windows GUI subsystem in release mode. The debug build keeps symbols and the Windows console. Use `windows/amd64` to make a Windows installer or `linux/amd64 -format tar,deb` to make Linux packages.
 
 ```sh
-tan build -platform darwin/arm64
-tan package -platform darwin/arm64
+sh tools/build-desktop.sh release -platform darwin/arm64
+sh tools/build-desktop.sh package -platform darwin/arm64
+sh tools/build-desktop.sh debug -platform darwin/arm64 -o build/debug
 ```
 
 On macOS, the library goes in `Contents/Frameworks` and the license in `Contents/Resources/licenses`. Check that the library loads on a machine without Homebrew. If it has other non-system shared dependencies, add the libraries and their licenses to `nativeLibraries` for the target. Tango rewrites Mach-O load paths for bundled libraries to relative paths. On Windows, the DLL goes next to the executable and the license goes in `licenses`. The Linux DEB depends on `libmpv2`, and the RPM requires `libmpv.so.2()(64bit)`. Check runtime dependencies for any other package format you produce.

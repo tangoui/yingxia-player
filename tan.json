@@ -1,6 +1,6 @@
 {
   "$schema": "https://tangoui.github.io/tango/schema/tan.schema.json",
-  "name": "影匣",
+  "name": "影匣 Yingxia",
   "id": "com.yingxia.desktop",
   "version": "0.1.0",
   "icon": "icon.png",
@@ -23,6 +23,7 @@
     { "target": "windows/amd64", "path": "dist-libs/windows-amd64/libmpv-2.dll", "licenses": ["dist-libs/windows-amd64/mpv-license.txt"] }
   ],
   "linux": {
+    "maintainer": "tango <903300326@qq.com>",
     "depends": ["libmpv2"],
     "rpmRequires": ["libmpv.so.2()(64bit)"]
   }

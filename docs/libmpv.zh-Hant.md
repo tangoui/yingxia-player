@@ -56,12 +56,7 @@ go run ./cmd/yingxia-probe -n 5 -timeout 8s ./my-config.json
 
 ## 封裝發行檔
 
-安裝 Tango CLI，並確認 Go 安裝執行檔的目錄已加入 `PATH`。依目標平台備妥 Tango 所需的工具鏈。[Tango CLI](https://github.com/tangoui/tango#quick-start) · [Tango 封裝說明](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
-
-```sh
-go install github.com/tangoui/tango/cmd/tan@latest
-tan doctor
-```
+準備 Go 1.27 與目標平台的封裝工具。桌面建置指令碼預設透過 Go 執行固定版本的 Tango CLI。若已有相同版本，可用 `TAN=/絕對路徑/tan` 指定本機工具。[Tango 封裝說明](https://github.com/tangoui/tango/blob/main/docs/packaging.md)
 
 在原始碼根目錄，依目標準備 `tan.json` 指定的檔案。每個目錄也須包含對應的 `mpv-license.txt`。[封裝設定](../tan.json)
 
@@ -72,11 +67,12 @@ tan doctor
 | `darwin/universal` | `dist-libs/macos-universal/libmpv.2.dylib` |
 | `windows/amd64` | `dist-libs/windows-amd64/libmpv-2.dll` |
 
-例如，在有相應工具鏈的 macOS 上建置 Apple Silicon 應用程式套件或安裝媒體。
+在具備相應工具鏈的 macOS 上，可用以下指令建置 Apple Silicon 應用程式套件、安裝媒體和偵錯版本。發行模式由 Tan 套用 `-trimpath`、`-s -w` 與 Windows GUI 子系統設定。偵錯版本保留符號和 Windows 主控台。製作 Windows 安裝程式時使用 `windows/amd64`，製作 Linux 套件時使用 `linux/amd64 -format tar,deb`。
 
 ```sh
-tan build -platform darwin/arm64
-tan package -platform darwin/arm64
+sh tools/build-desktop.sh release -platform darwin/arm64
+sh tools/build-desktop.sh package -platform darwin/arm64
+sh tools/build-desktop.sh debug -platform darwin/arm64 -o build/debug
 ```
 
 在 macOS，動態程式庫會放入 `Contents/Frameworks`，授權文字會放入 `Contents/Resources/licenses`。請確認程式庫可在沒有 Homebrew 的電腦載入。若還需要其他非系統動態程式庫，把對應架構的程式庫及授權加入 `nativeLibraries`。Tango 會將指向同一套件內程式庫的 Mach-O 載入路徑改為相對路徑。在 Windows，DLL 位於執行檔旁，授權文字放在 `licenses` 目錄。Linux 的 DEB 依賴 `libmpv2`，RPM 依賴 `libmpv.so.2()(64bit)`。其他封裝格式的執行依賴須依實際產物確認。
