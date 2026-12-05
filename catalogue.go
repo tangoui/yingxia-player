@@ -83,6 +83,7 @@ func newCatalogue(view *appui.App, post func(func())) *catalogue {
 		return options.client, err
 	}
 	c.posters.network = func() (networkOptions, error) { return c.network(view.State.Preferences) }
+	view.PosterFrame = c.posters.beginFrame
 	view.Poster = c.posters.get
 	return c
 }

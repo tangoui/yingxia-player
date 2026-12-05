@@ -69,6 +69,7 @@ func main() {
 			return shell.OpenPath(app, view.DataDirectory)
 		}
 		service := newCatalogue(view, runner.Post)
+		service.posters.trimRenderer = func() { runner.Post(runner.TrimCaches) }
 		stopUpdates := installUpdates(view, runner.Post)
 		installLoginSettings(view, loginOptions(*dataFile, customData))
 		showWindow := installCloseBehavior(app, surface, view)

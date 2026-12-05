@@ -362,7 +362,6 @@ func (a *App) settingBody(c *ui.Context, page string) {
 		}
 		a.row(c, "海报与图片缓存", "清除后浏览时会重新下载", func() {
 			if a.action(c, "清除", nil, false) {
-				clear(a.Posters)
 				if a.Actions.ClearImages != nil {
 					a.Actions.ClearImages()
 				}

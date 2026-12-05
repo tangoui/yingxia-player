@@ -746,9 +746,6 @@ func (a *App) artVariant(c *ui.Context, m Movie, variant posterVariant, opts ...
 	}
 	ui.Div(c, append(opts, layout.Dir(layout.Stack))...).Radius(7).Clip().Paint(func(l *paint.List, r geom.Rect) {
 		remote := shared
-		if remote == nil {
-			remote = a.Posters[m.Poster]
-		}
 		if remote == nil && m.Poster != "" && a.Poster != nil {
 			remote = a.Poster(m.Poster)
 		}

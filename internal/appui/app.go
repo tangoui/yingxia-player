@@ -120,7 +120,7 @@ type App struct {
 	SearchStatus, HomeStatus, DetailStatus, ImportStatus        string
 	Recommended, Latest, Local                                  []Movie
 	Health                                                      map[string]SourceHealth
-	Posters                                                     map[string]image.Image
+	PosterFrame                                                 func()
 	Poster                                                      func(string) image.Image
 	Preview, DesktopCaption                                     bool
 	Toast                                                       string
@@ -277,6 +277,9 @@ func (a *App) runSearch(q string) {
 }
 
 func (a *App) Draw(c *ui.Context) {
+	if a.PosterFrame != nil {
+		a.PosterFrame()
+	}
 	ui.ConfigProvider(c).Locale(a.Locale()).Body(func() { a.draw(c) })
 }
 
